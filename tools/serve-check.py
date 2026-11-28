@@ -16,7 +16,7 @@ WORK.mkdir(parents=True, exist_ok=True)
 (WORK / "asset.txt").write_text("static asset\n")
 (WORK / "Coil.toml").write_text(
     '[package]\nname = "serve-check"\nentry = "main.coil"\n'
-    f'source-roots = [{json.dumps(str(ROOT / "compiler"))}]\n'
+    f'[dependencies]\nhl = {{ path = {json.dumps(str((ROOT / ".." / "hl").resolve()))} }}\n'
 )
 (WORK / "main.coil").write_text('''(module serve-check)
 (import "hl.rt" :as rt)

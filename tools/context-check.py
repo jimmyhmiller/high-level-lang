@@ -12,10 +12,8 @@ WORK.mkdir(parents=True, exist_ok=True)
 (WORK / 'Coil.toml').write_text('''[package]
 name = "context-check"
 entry = "main.coil"
-source-roots = [''' + json.dumps(str(ROOT / 'compiler')) + ''']
-[readers]
-".rules" = "hl.readers"
-".pipeline" = "hl.readers"
+[dependencies]
+hl = { path = ''' + json.dumps(str((ROOT / '..' / 'hl').resolve())) + ''' }
 [modules]
 "fixture" = "fixture.rules"
 "fixture.pipeline" = "fixture.pipeline"

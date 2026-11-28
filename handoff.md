@@ -2,7 +2,7 @@
 
 The goal was to make the generated JavaScript/TypeScript parser as fast as Oxc **without cheating**.
 That means no hand-written parser and nothing language-specific in the compiler. Every speedup comes
-from the grammar compiler (`compiler/hl/syntax.coil`) and its runtime (`compiler/hl/rt.coil`). The
+from the grammar compiler (`../hl/src/hl/syntax.coil`) and its runtime (`../hl/src/hl/rt.coil`). The
 grammar (`src/bundle/js.syntax`) is unchanged except for one new declaration, `newline LineEnd`.
 
 ## Where things stand
@@ -58,7 +58,7 @@ Each commit:
   6. `tools/correctness-check.py`
   7. test262 via `run262.py JSPARSE TEST262_DIR WORK_DIR`
 
-  **Never edit `compiler/hl` or `src` while a build or suite runs**: it fails with "stale provider artifact".
+  **Never edit `../hl` or `src` while a build or suite runs**: it fails with "stale provider artifact".
 
 ## Where the time goes now
 

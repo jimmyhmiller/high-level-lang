@@ -22,8 +22,9 @@ build.pipeline       stages, and plans of how many threads run them → plans, c
                      analysis, emit, renaming, source maps, the build
 ```
 
-Every language except `.syntax` is defined by a `.syntax` grammar in `src/languages/`.
-`.syntax` keeps a hand-written parser, because it is the bootstrap.
+The languages are the [hl package](../hl), a dependency of this one: every language except `.syntax`
+is defined by a `.syntax` grammar in its `languages/`, and `.syntax` keeps a hand-written parser,
+because it is the bootstrap. Depending on hl applies its readers here.
 
 ## The split
 
@@ -39,7 +40,7 @@ node's first child in the scope it opens. That covers JavaScript's binding forms
 Let` resolves a `let`'s value in the scope around it, so ML's `let x = x + 1 in …` reads the outer
 `x`; `sequential LetStmt` gives a block's `let` a scope that holds what follows it, so
 `{ let y = 1; let y = y + 1; y }` shadows as Rust does, also when the statements are a program's
-parts analysed at once (`src/tools/letlang.scopes`, checked by langtest). The grammar language's
+parts analysed at once (hl's `tests/letlang.scopes`, checked by its language suite). The grammar language's
 printer directives (`nomix`, `keepforbid`, soft tokens) are general, each declared by the grammar,
 though each exists for one of JavaScript's quirks.
 
@@ -145,7 +146,8 @@ it writes, and one effect writes them; a lap of `--timing` is `timed(on, label, 
 still imperative is lowering's supply of fresh names (`fresh-name`, `temp`, `helper` in
 `lower.rules`): esbuild names temporaries in the order lowering asks for them, so the order is
 threaded through lowering as a context that changes.
-`tools.langtest` (`src/tools/langtest.rules`) checks what the language's forms mean.
+hl's language suite (`../hl/tests/langtest.rules`, run by `../hl/tools/test.sh`) checks what the
+language's forms mean.
 
 Where a big file can be cut for parsing in parallel is a grammar too (`coarse.syntax`), all of it
 fragments, so it builds one node for each stretch between cuts, and a repetition of single bytes
@@ -1551,16 +1553,13 @@ numbers and escapes in such code are printed as what they mean (`010` as `8`).
 
 ## Layout
 
-Everything written in the languages is under `src/`; everything in Coil under `compiler/`.
+Everything written in the languages is under `src/`; everything in Coil under `compiler/`. The
+languages themselves (their grammars, compilers and runtime) are the hl package in `../hl`.
 
-- `src/languages/`: the grammars of the languages themselves, and the `.rules` prelude.
 - `src/bundle/`: the bundler, in those languages.
 - `src/tools/`: the command-line `esb` and `jsparse`, and `ptest`, which checks that `parallel-map`, for a program with no pipeline, gives the serial answer, in `.rules`.
 - `src/app/`: a demo spec with six targets, a format, a loader and plugins; the program that offers
   it its steps (`build.rules`); and the pipeline.
-- `compiler/hl/`: the languages' compilers. `syntax`, `rules`, `rewrite`, `facts`, `scopes`,
-  and `pipeline` are readers; `rt` and `symtab` are their domain-free runtime;
-  `grammars/` turns each grammar in `src/languages/` into its parser.
 - `compiler/boot/`: five `main` functions, because a package's entry must be plain Coil.
 - `tests/apps/`: the apps and fixtures the checks build; `tests/oracles/` the Node scripts that
   check outputs with acorn and esbuild. `tests/node_modules/` and `tests/test262/` are not checked in.
