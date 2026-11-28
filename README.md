@@ -186,10 +186,25 @@ rewrite Member(object, property) as n =>
 ```
 
 The languages' readers are one provider, `hl.readers`, compiled once as a native reader artifact
-(`tools/readers.sh`, rebuilt only when the readers or the compiler change). Built from
-source instead, Coil compiles each reader into every build and keeps what each reading allocates
-until the build ends: the bundler took about 30 s and 8–9.8 GB. With the artifact it takes about
-7 s and 1.6 GB. Run builds through `tools/guard.py`, which kills a process tree over a limit.
+(`tools/readers.sh`, rebuilt only when the readers, the compiler or the manifest change). The
+readers alone are cheap: `coil dump-load` with `HL_EMIT_DIR` reads every language file of all
+the tools and writes each module as plain Coil in about 10 s and 2.6 GB. Compiling is what costs.
+The readers write 14 MB of Coil for `esb`, and a one-process build holds all of it in Coil's
+front end at once: 7.1 GB and 60 s for `esb --release` (2026-11-28).
+
+`tools/build-units.py` builds the tools one Coil unit per module instead. It reads once, compiles
+each of the 134 modules with `coil build-unit` after the modules it imports, and links each tool
+against its units. The largest step is one module, `bundle.link`, at 2.8 GB. All six tools build
+from clean in 134 s (two units at a time, `--jobs N`). A unit is kept while its source, its
+includes, the compiler, the flags and the interfaces it was compiled against are unchanged, so an
+edit inside a function rebuilds that module alone: 18 s for `esb`, most of it reading. Its
+outputs are byte-identical to the one-process build's (same.py, same-lowered.py and
+same-split.py). It needs a compiler whose `build-unit` gets impls of a module's own types right:
+today the Coil rewrite (`COIL=PATH tools/build-units.py`), not the reference (coil-bugs,
+`unit-interface-impl-wrong-type`). `hltree` is built whole by `build-tools.sh`: it imports the
+languages' own grammar modules, whose `reader-provider` forms a unit cannot carry.
+
+Run builds through `tools/guard.py`, which kills a process tree over a limit.
 
 ## Running it
 
@@ -198,6 +213,7 @@ until the build ends: the bundler took about 30 s and 8–9.8 GB. With the artif
 git clone --depth 1 https://github.com/tc39/test262-parser-tests tests/test262
 
 python3 tools/guard.py 9500 500 tools/build-tools.sh --release # out/bin/{esb,jsparse,spec}; LLVM, optimized, no DWARF
+COIL=PATH python3 tools/build-units.py                       # the same tools, one unit per module (see above)
 out/bin/esb tests/apps/named.js --minify --outfile=out/app.js  # command line, esbuild style
 python3 tools/verify.py out/bin/esb out/bin/jsparse           # every claim below
 npm ci --prefix benchmarks/heldout --ignore-scripts            # libraries it was never tuned on
