@@ -20,13 +20,14 @@ WORK.mkdir(parents=True, exist_ok=True)
 )
 (WORK / "main.coil").write_text('''(module serve-check)
 (import "hl.rt" :as rt)
+(import "hl.std.serve" :as serve)
 (import "coil.time" :use [sleep Duration])
 
 (defn main [(argc i32) (argv (ptr (ptr i8)))] (-> i64)
-  (let [port (rt/serve! 0 "." "fallback page" "/events/custom")]
+  (let [port (serve/serve! 0 "." "fallback page" "/events/custom")]
     (rt/write-output "port.txt" (rt/num-text port))
     (while true
-      (when (> (rt/listeners) 0) (rt/broadcast! "tick" "custom route"))
+      (when (> (serve/listeners) 0) (serve/broadcast! "tick" "custom route"))
       (sleep (Duration :sec 0 :nsec 10000000)))
     0))
 ''')

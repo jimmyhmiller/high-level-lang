@@ -4,7 +4,7 @@
 #      each strategy as under the default.
 #   2. What a strategy keeps is enough for one build: with HL_MEMO_AUDIT, each function some other
 #      strategy keeps but this one does not may not spend more than LIMIT of a build's time on calls
-#      whose arguments it was given before (`esb` reports them; see the memo audit in hl.rt). A
+#      whose arguments it was given before (`esb` reports them; see the memo audit in hl.engine). A
 #      strategy that tracks is left out: a one-shot build with it keeps everything it names anyway.
 #   3. With --base=ESB (main's, say): one-shot builds under the default strategy do at most 5% more
 #      work than that binary's, or at most 2 M instructions more (a fixed cost a tiny build shows): instructions retired beyond the process's own launch (--repeat=0),
