@@ -88,14 +88,12 @@ fn trim-end-space(s: Text) -> Text = match trailing-space(s, len(s)) {
 # none does).
 fn trailing-space(s: Text, n: Int) -> Int = match n {
   0 => 0
-  _ if white-byte?(s[n - 1]) => n - 1
+  _ if ascii-space?(s[n - 1]) => n - 1
   _ if n >= 2 and at?(s, n - 2, byte-text(194) ++ byte-text(133)) => n - 2
   _ if n >= 2 and at?(s, n - 2, byte-text(194) ++ byte-text(160)) => n - 2
   _ if n >= 3 and wide-space?(s[n - 3..n]) => n - 3
   _ => n
 }
-
-fn white-byte?(c: Int) -> Bool = c == ' ' or (c >= 9 and c <= 13)
 
 # The three-byte white space characters: U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F,
 # U+205F and U+3000.
@@ -138,23 +136,16 @@ fn parse-from(g: Text, i: Int, p: Parsing) -> Parsing = match i {
     ',' if len(p.open) == 0 => parse-from(g, i + 1, pushed-tok(p, literal(",")) with { prev: ',' })
     ',' => parse-from(g, i + 1, p with { branches: p.branches ++ [[]], prev: ',' })
     '\\' if i + 1 >= len(g) => failure(p)
-    '\\' => parse-from(g, i + 1 + w, pushed-tok(p, literal(g[i + 1..i + 1 + w])) with { prev: g[i + w] }) where w = char-width(g, i + 1)
-    _ => parse-from(g, i + w, pushed-tok(p, literal(g[i..i + w])) with { prev: g[i + w - 1] }) where w = char-width(g, i)
+    '\\' => parse-from(g, i + 1 + w, pushed-tok(p, literal(g[i + 1..i + 1 + w])) with { prev: g[i + w] }) where w = utf8-length-at(g, i + 1)
+    _ => parse-from(g, i + w, pushed-tok(p, literal(g[i..i + w])) with { prev: g[i + w - 1] }) where w = utf8-length-at(g, i)
   }
-}
-
-fn char-width(g: Text, i: Int) -> Int = match g[i] {
-  c if c < 192 => 1
-  c if c < 224 => 2
-  c if c < 240 => 3
-  _ => 4
 }
 
 fn star2(p: Parsing) -> Parsing = pushed-tok(pushed-tok(p, tok(Star)), tok(Star))
 
 # `*`, `**`, and `**` as a whole path component (`**/`, `/**/`, `/**`).
 fn parse-star(g: Text, i: Int, p: Parsing) -> Parsing = match i {
-  _ if ch(g, i + 1) != '*' => parse-from(g, i + 1, pushed-tok(p, tok(Star)) with { prev: '*' })
+  _ if byte-or(g, i + 1, 0) != '*' => parse-from(g, i + 1, pushed-tok(p, tok(Star)) with { prev: '*' })
   # A branch's first tokens: `**` and a separator (or the end) is a recursive prefix.
   _ if len(last(p.branches)) == 0 and i + 2 < len(g) and g[i + 2] != '/' => parse-from(g, i + 2, star2(p) with { prev: '*' })
   _ if len(last(p.branches)) == 0 and i + 2 < len(g) => parse-from(g, i + 3, pushed-tok(p, tok(RecursivePrefix)) with { prev: '/' })
@@ -179,7 +170,7 @@ fn parse-class(g: Text, i: Int, p: Parsing) -> Parsing = match class-from(g, i +
   c if c.failed => failure(p)
   c if c.end < 0 => parse-from(g, i + 1, pushed-tok(p, literal("[")) with { unclosed: true, prev: '[' })
   c => parse-from(g, c.end + 1, pushed-tok(p, tok(Class) with { negated: neg == 1, ranges: class-bytes(c.ranges) }) with { prev: ']' })
-} where neg = negation(ch(g, i + 1))
+} where neg = negation(byte-or(g, i + 1, 0))
 
 # How many bytes a class's negation takes: `!` or `^` first.
 fn negation(c: Int) -> Int = match c {
@@ -198,8 +189,8 @@ fn class-from(g: Text, i: Int, ranges: [Int], first: Bool, in-range: Bool) -> Cl
     '-' if first => class-from(g, i + 1, ranges ++ ['-', '-'], false, false)
     '-' if in-range => range-to(g, i, 1, ranges, '-')
     '-' => class-from(g, i + 1, ranges, false, true)
-    _ if in-range => range-to(g, i, char-width(g, i), ranges, point-at(g, i))
-    _ => class-from(g, i + char-width(g, i), ranges ++ [point-at(g, i), point-at(g, i)], false, false)
+    _ if in-range => range-to(g, i, utf8-length-at(g, i), ranges, point-at(g, i))
+    _ => class-from(g, i + utf8-length-at(g, i), ranges ++ [point-at(g, i), point-at(g, i)], false, false)
   }
 }
 
@@ -209,7 +200,7 @@ fn range-to(g: Text, i: Int, w: Int, ranges: [Int], hi: Int) -> ClassParse = mat
   _ => class-from(g, i + w, ranges[0..len(ranges) - 1] ++ [hi], false, false)
 }
 
-fn point-at(g: Text, i: Int) -> Int = match code-points-of(g[i..i + char-width(g, i)]) {
+fn point-at(g: Text, i: Int) -> Int = match code-points-of(g[i..i + utf8-length-at(g, i)]) {
   [cp] => cp
   _ => g[i]
 }
@@ -242,18 +233,11 @@ fn merged(toks: [Tok]) -> [Tok] = match toks {
 
 fn alternates(a: Tok) -> Tok = match kept {
   _ if all b in kept: len(b) == 1 and b[0].kind == Lit =>
-    a with { branches: kept, words: {b[0].text: true for b in kept}, lengths: distinct-ints([len(b[0].text) for b in kept]) }
+    a with { branches: kept, words: {b[0].text: true for b in kept}, lengths: [x for x in [len(b[0].text) for b in kept] distinct x] }
   _ => a with { branches: kept }
 } where kept = [merged(b) for b in a.branches if not empty-regex?(b)]
 
-fn distinct-ints(xs: [Int]) -> [Int] = [xs[k] for k in 0..len(xs) if not (any j in 0..k: xs[j] == xs[k])]
-
 fn empty-regex?(toks: [Tok]) -> Bool = all t in toks: t.kind == Alternates and (all b in t.branches: empty-regex?(b))
-
-fn ch(s: Text, i: Int) -> Int = match i {
-  _ if i >= 0 and i < len(s) => s[i]
-  _ => 0
-}
 
 # ---------------------------------------------------------------- matching
 
@@ -274,12 +258,12 @@ fn token-matches?(t: Tok, toks: [Tok], k: Int, s: Text, i: Int) -> Bool = match 
   # `[^/]*`: the longest first, as the regex tries.
   Star => any j in 0..span-not-of(s, i, "/") + 1: matches?(toks, k + 1, s, i + j)
   # `(?:/?|.*/)`: nothing, a `/`, or anything to a `/` (`.` is any byte but a line end).
-  RecursivePrefix => matches?(toks, k + 1, s, i) or (ch(s, i) == '/' and matches?(toks, k + 1, s, i + 1))
+  RecursivePrefix => matches?(toks, k + 1, s, i) or (byte-or(s, i, 0) == '/' and matches?(toks, k + 1, s, i + 1))
                      or (any j in i + 1..i + 1 + span-not-of(s, i, "\n") if s[j - 1] == '/': matches?(toks, k + 1, s, j))
   # `/.*`
-  RecursiveSuffix => ch(s, i) == '/' and (any j in i + 1..i + 2 + span-not-of(s, i + 1, "\n"): matches?(toks, k + 1, s, j))
+  RecursiveSuffix => byte-or(s, i, 0) == '/' and (any j in i + 1..i + 2 + span-not-of(s, i + 1, "\n"): matches?(toks, k + 1, s, j))
   # `(?:/|/.*/)`
-  RecursiveZeroOrMore => ch(s, i) == '/' and (matches?(toks, k + 1, s, i + 1)
+  RecursiveZeroOrMore => byte-or(s, i, 0) == '/' and (matches?(toks, k + 1, s, i + 1)
                          or (any j in i + 2..i + 2 + span-not-of(s, i + 1, "\n") if s[j - 1] == '/': matches?(toks, k + 1, s, j)))
   Class => i < len(s) and in-class?(t.ranges, s[i]) != t.negated and matches?(toks, k + 1, s, i + 1)
   Alternates => match t.branches {
@@ -352,7 +336,7 @@ fn unescaped(g: Text, gi: Int) -> Escaped = match g[gi] {
   c => Escaped(byte: c, gi: gi)
 }
 
-fn glob-star(g: Text, path: Text, s: Glob, braces: [Brace]) -> Bool = match ch(g, s.gi + 1) == '*' {
+fn glob-star(g: Text, path: Text, s: Glob, braces: [Brace]) -> Bool = match byte-or(g, s.gi + 1, 0) == '*' {
   false => glob-after-star(g, path, s with { gi: s.gi + 1, wild: Wild(gi: s.gi, pi: s.pi + 1, depth: s.depth) }, braces)
   true => glob-globstar(g, path, s with { gi: at, wild: Wild(gi: at, pi: s.pi + 1, depth: s.depth) }, braces)
     where at = skipped-globstars(g, s.gi + 2) - 2
@@ -395,7 +379,7 @@ fn glob-class(g: Text, path: Text, s: Glob, braces: [Brace]) -> Bool =
     r if r.gi >= len(g) => false
     r if r.matched != (neg == 1) => glob-from(g, path, s with { gi: r.gi + 1, pi: s.pi + 1 }, braces)
     r => glob-back(g, path, s with { gi: r.gi + 1 }, braces)
-  } where neg = negation(ch(g, s.gi + 1))
+  } where neg = negation(byte-or(g, s.gi + 1, 0))
 
 record ClassScan { gi: Int, matched: Bool }
 
@@ -491,7 +475,7 @@ fn plain(s: Text, i: Int, top: Bool) -> Parsed? = match plain-end(s, i, match to
 }
 
 fn plain-end(s: Text, i: Int, stops: Text) -> Int = match i + span-not-of(s, i, stops) {
-  e if ch(s, e) == '\\' and e + 1 < len(s) and has-byte?(stops, s[e + 1]) => plain-end(s, e + 2, stops)
+  e if byte-or(s, e, 0) == '\\' and e + 1 < len(s) and has-byte?(stops, s[e + 1]) => plain-end(s, e + 2, stops)
   e => e
 }
 
@@ -501,7 +485,7 @@ fn unescaped-plain(s: Text) -> Text = match index-of(s, "\\") {
 }
 
 # `{item,item,…}`: each item an expression, or empty.
-fn list(s: Text, i: Int) -> Parsed? = match ch(s, i) {
+fn list(s: Text, i: Int) -> Parsed? = match byte-or(s, i, 0) {
   '{' => items(s, i + 1, [])
   _ => none
 }
@@ -511,14 +495,14 @@ fn items(s: Text, i: Int, got: [Text]) -> Parsed? = match expression(s, i, false
   none => item-end(s, i, got ++ [""])
 }
 
-fn item-end(s: Text, i: Int, got: [Text]) -> Parsed? = match ch(s, i) {
+fn item-end(s: Text, i: Int, got: [Text]) -> Parsed? = match byte-or(s, i, 0) {
   ',' => items(s, i + 1, got)
   '}' => some(Parsed(parts: [got], end: i + 1))
   _ => none
 }
 
 # `{a..b}` or `{a..b..step}`, numbers (with `=` for padding) or single characters.
-fn sequence(s: Text, i: Int) -> Parsed? = match ch(s, i) {
+fn sequence(s: Text, i: Int) -> Parsed? = match byte-or(s, i, 0) {
   '{' => match number-sequence(s, i + 1) {
     some(q) => some(q)
     none => char-sequence(s, i + 1)
@@ -532,7 +516,7 @@ fn number-at(s: Text, i: Int) -> Number? = match span-of(s, i + sign, "012345678
   0 => none
   n => some(Number(value: match s[i] { '-' => 0 - magnitude _ => magnitude }, end: i + sign + n))
     where magnitude = parse-int(s[i + sign..i + sign + n])
-} where sign = match ch(s, i) {
+} where sign = match byte-or(s, i, 0) {
           '-' | '+' => 1
           _ => 0
         }
@@ -540,7 +524,7 @@ fn number-at(s: Text, i: Int) -> Number? = match span-of(s, i + sign, "012345678
 fn number-sequence(s: Text, i: Int) -> Parsed? = match number-at(s, i + pad) {
   some(a) if at?(s, a.end, "..") => match number-at(s, a.end + 2) {
     some(b) => match step(s, b.end) {
-      some(st) if ch(s, st.end) == '}' =>
+      some(st) if byte-or(s, st.end, 0) == '}' =>
         some(Parsed(parts: [[padded(int-text(v), width) for v in counted(a.value, b.value, max(st.value, 1))]], end: st.end + 1))
         where width = pad * max(a.end - i - pad, b.end - a.end - 2)
       _ => none
@@ -548,7 +532,7 @@ fn number-sequence(s: Text, i: Int) -> Parsed? = match number-at(s, i + pad) {
     none => none
   }
   _ => none
-} where pad = match ch(s, i) {
+} where pad = match byte-or(s, i, 0) {
           '=' => 1
           _ => 0
         }
@@ -579,7 +563,7 @@ fn padded(t: Text, width: Int) -> Text = match t {
 fn char-sequence(s: Text, i: Int) -> Parsed? = match sequence-char(s, i) {
   some(a) if at?(s, a.end, "..") => match sequence-char(s, a.end + 2) {
     some(b) => match step(s, b.end) {
-      some(st) if ch(s, st.end) == '}' =>
+      some(st) if byte-or(s, st.end, 0) == '}' =>
         some(Parsed(parts: [[text-of-points([cp]) for cp in counted(a.value, b.value, max(st.value, 1)) if not (cp >= 55296 and cp <= 57343)]],
                     end: st.end + 1))
       _ => none
@@ -590,10 +574,10 @@ fn char-sequence(s: Text, i: Int) -> Parsed? = match sequence-char(s, i) {
 }
 
 # A character of a sequence: anything but `.`, `{`, `}` and `,`; `\` takes the character after it.
-fn sequence-char(s: Text, i: Int) -> Number? = match ch(s, i) {
+fn sequence-char(s: Text, i: Int) -> Number? = match byte-or(s, i, 0) {
   _ if i >= len(s) => none
   '.' | '{' | '}' | ',' => none
-  '\\' if i + 1 < len(s) => some(Number(value: point-at(s, i + 1), end: i + 1 + char-width(s, i + 1)))
+  '\\' if i + 1 < len(s) => some(Number(value: point-at(s, i + 1), end: i + 1 + utf8-length-at(s, i + 1)))
   '\\' => none
-  _ => some(Number(value: point-at(s, i), end: i + char-width(s, i)))
+  _ => some(Number(value: point-at(s, i), end: i + utf8-length-at(s, i)))
 }
