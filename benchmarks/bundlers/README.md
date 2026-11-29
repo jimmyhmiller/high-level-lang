@@ -90,6 +90,18 @@ and sets `TURBOPACK_CHUNK_BASE_PATH="/"`; emitted code is not modified. A separa
 two-static-entry probe panicked on this snapshot and is recorded in the project
 audit pad. The common single-bootstrap workload passes validation.
 
+`turbopack-cli-cache.patch` (against `4ebb2b7a5b`; it includes the `--define` patch) makes the
+CLI's `--persistent-caching` work as Next.js's does, for `tools/bench.py`'s cache rows. As
+released, a CLI built from a working tree with changes disables the cache (the version Turbopack
+stamps on its cache is the commit, so the patch must be committed, Cargo.lock included, before
+building); `build` never wrote the cache, because it leaked its engine instead of stopping it
+(`next build` calls `stop_and_wait`, which is when a short session's cache is written); `build`
+ran with dependency tracking off, so a cache read back could not bring itself up to date with an
+edit (`next build` turns tracking on whenever the cache is on: it served a stale bundle); and `dev`
+stopped by SIGINT exited through the CLI's exit handler without saving (now registered with
+`ExitHandler::on_exit`, as Next.js saves on exit). Built as `out/bin/turbopack-cli-4ebb2b7-cache`
+from a branch with the patch committed.
+
 ## Baseline results (before optimization)
 
 See the tables below and the complete JSON for all six of our combinations

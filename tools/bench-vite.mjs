@@ -3,7 +3,8 @@
 //   once:  a build in this process, then exit (bench.py times the process from outside)
 //   watch: `build.watch`, Vite's incremental build: the first build, then after each edit to one
 //          module, from the moment the edit is written until Vite says the bundle is written again
-//          (noticing the edit included, as Turbopack's rebuild is measured)
+//          (noticing the edit included, as Turbopack's rebuild is measured), and the build's own
+//          time (BUNDLE_END's duration). Prints FIRST when the first build is written.
 //   usage: node bench-vite.mjs VITE-PACKAGE-DIR ROOT ENTRY MODULE once|watch EDITS [--minify]
 import fs from "fs";
 import path from "path";
@@ -51,13 +52,14 @@ const ended = () => new Promise((resolve, reject) => { waiting = { resolve, reje
 watcher.on("event", (e) => {
   if (e.code === "BUNDLE_END" && e.result) e.result.close?.();
   if (!waiting) return;
-  if (e.code === "BUNDLE_END") { const w = waiting; waiting = null; w.resolve(); }
+  if (e.code === "BUNDLE_END") { const w = waiting; waiting = null; w.resolve(e.duration); }
   else if (e.code === "ERROR") { const w = waiting; waiting = null; w.reject(e.error); }
 });
 let t = performance.now();
 await ended();
 const first = performance.now() - t;
-const rebuilds = [];
+process.stdout.write("FIRST\n");
+const rebuilds = [], own = [];
 let missing = 0;
 for (let i = 0; i < Number(edits); i++) {
   // Let the watcher settle after the build it just finished, so the edit is a new event.
@@ -67,7 +69,7 @@ for (let i = 0; i < Number(edits); i++) {
   t = performance.now();
   write(`console.log("${marker}");\n` + original);
   const timeout = setTimeout(() => { if (waiting) waiting.reject(new Error("vite never rebuilt after the edit")); }, 30000);
-  await done;
+  own.push(await done);
   clearTimeout(timeout);
   rebuilds.push(performance.now() - t);
   const out = fs.readdirSync(path.join(root, "out", "vite")).filter((f) => f.endsWith(".js"))
@@ -78,5 +80,5 @@ for (let i = 0; i < Number(edits); i++) {
 }
 write(original);
 await watcher.close();
-console.log(JSON.stringify({ first, rebuilds, missing }));
+console.log(JSON.stringify({ first, rebuilds, own, missing }));
 process.exit(0);
