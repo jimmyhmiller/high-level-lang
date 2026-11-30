@@ -6,9 +6,9 @@
 // With ROUNDS = 1 and WARMUP = 0, a whole corpus in one pass: the total and the files that failed.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-const HERE = new URL('../../', import.meta.url).pathname;
+// Every parser is this directory's own dependency, at the version its package.json pins.
 const S = new URL('.', import.meta.url).pathname;
-const req = (dir) => createRequire(HERE + dir + '/package.json');
+const req = createRequire(S + 'package.json');
 const [name, listFile, roundsText, warmText] = process.argv.slice(2);
 const rounds = +roundsText, warm = warmText === undefined ? 3 : +warmText;
 
@@ -17,23 +17,23 @@ const jsx = (f) => /\.[jt]sx$/.test(f);
 let parse;
 switch (name) {
   case 'acorn': {
-    const acorn = req('tests')('acorn');
+    const acorn = req('acorn');
     parse = (src, f, module) => acorn.parse(src, { ecmaVersion: 'latest', sourceType: module ? 'module' : 'script', allowHashBang: true, allowReturnOutsideFunction: !module });
     break;
   }
   case 'meriyah': {
-    const meriyah = createRequire(S + 'package.json')('meriyah');
+    const meriyah = req('meriyah');
     parse = (src, f, module) => meriyah.parse(src, { module, next: true, jsx: jsx(f), globalReturn: !module });
     break;
   }
   case 'babel': {
-    const babel = req('benchmarks/heldout')('@babel/parser');
+    const babel = req('@babel/parser');
     parse = (src, f, module) => babel.parse(src, { sourceType: module ? 'module' : 'script', allowReturnOutsideFunction: !module, errorRecovery: false,
       plugins: [...(ts(f) ? [['typescript', {}], 'decorators-legacy'] : []), ...(jsx(f) ? ['jsx'] : [])] });
     break;
   }
   case 'typescript': {
-    const tsc = req('benchmarks/realworld')('typescript');
+    const tsc = req('typescript');
     // TypeScript's parser reports syntax errors beside the tree rather than throwing.
     parse = (src, f) => {
       const sf = tsc.createSourceFile(f, src, tsc.ScriptTarget.Latest, false, ts(f) ? (jsx(f) ? tsc.ScriptKind.TSX : tsc.ScriptKind.TS) : (jsx(f) ? tsc.ScriptKind.JSX : tsc.ScriptKind.JS));
@@ -43,13 +43,13 @@ switch (name) {
     break;
   }
   case 'swc': {
-    const swc = req('benchmarks/heldout')('@swc/core');
+    const swc = req('@swc/core');
     parse = (src, f, module) => swc.parseSync(src, { syntax: ts(f) ? 'typescript' : 'ecmascript', tsx: ts(f) && jsx(f), jsx: !ts(f) && jsx(f), target: 'esnext', isModule: module, decorators: true });
     break;
   }
   case 'oxc':
   case 'oxc-raw': {
-    const oxc = createRequire(S + 'package.json')('oxc-parser');
+    const oxc = req('oxc-parser');
     const raw = name === 'oxc-raw';
     parse = (src, f, module) => {
       const r = oxc.parseSync(f, src, { sourceType: module ? 'module' : 'script', ...(raw ? { experimentalRawTransfer: true } : {}) });
@@ -60,7 +60,7 @@ switch (name) {
   }
   case 'esbuild': {
     // No parse-only API: a transform parses and prints.
-    const esbuild = req('tests')('esbuild');
+    const esbuild = req('esbuild');
     // TypeScript projects such as VS Code use parameter decorators, as their tsconfig says.
     parse = (src, f, module) => esbuild.transformSync(src, { loader: ts(f) ? (jsx(f) ? 'tsx' : 'ts') : (jsx(f) ? 'jsx' : 'js'), format: module ? 'esm' : undefined, logLevel: 'silent',
       ...(ts(f) ? { tsconfigRaw: { compilerOptions: { experimentalDecorators: true } } } : {}) });

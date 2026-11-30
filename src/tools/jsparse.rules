@@ -9,6 +9,9 @@
 #   jsparse bench LIST N      each file parsed N times on one thread, and its early errors checked
 #                             N times: per file, `BENCH path bytes parse-best parse-median check-best
 #                             check-median`, in microseconds
+#   jsparse goals LIST        per file, how it parses: `GOAL flags path`, or `FAIL path`
+#   jsparse corpus GOALS      one timed parse of each file `goals` settled: `CORPUS ours files N
+#                             failed F bytes B us U`
 # A path ending in .module.js parses with module flags (top-level await).
 rules tools.jsparse over bundle.js
 use bundle.js as js
@@ -73,6 +76,11 @@ fn bench-list(list: Text, rounds: Int) -> Void {
   reclaim-memory()
   for done in checked {
     let src = read-file(done.path)
+    # Three untimed parses first, as the other parsers' harnesses make.
+    for w in 0..3 {
+      release-memory()
+      let t = js.parse-opt(src, done.path, done.flags)
+    }
     var parses: [Int] = []
     for r in 0..rounds {
       release-memory()
@@ -99,6 +107,56 @@ fn parse-list(list: Text, rounds: Int) -> Void {
     }
     if rounds > 0 { print "PARSE {} {} {}", path, len(src), best(took) }
   }
+}
+
+# How each file of a list parses, as the bundler parses it (a script, else with top-level `await`):
+# per file `GOAL flags path`, or `FAIL path` when it parses neither way. Each turn's trees are let
+# go, so a corpus of any size takes the memory of its biggest file.
+fn goals-list(list: Text) -> Void {
+  reclaim-memory()
+  for path in lines-of(read-file(list)) {
+    release-memory()
+    let src = read-file(path)
+    let plain = flags-for(path)
+    if is-some(js.parse-opt(src, path, plain)) { print "GOAL {} {}", plain, path }
+    else if is-some(js.parse-opt(src, path, plain + js.flag-bit("await"))) { print "GOAL {} {}", plain + js.flag-bit("await"), path }
+    else { print "FAIL {}", path }
+  }
+}
+
+# One timed pass over a corpus, as the other parsers' harnesses time one: every file read and its
+# goal settled (by `goals`, whose output this reads) before any is timed, then each parsed once, its
+# tree let go after the clock stops. `CORPUS ours files N failed F bytes B us U`.
+fn corpus-list(goals: Text) -> Void {
+  var paths: [Text] = []
+  var flags: [Int] = []
+  var failed = 0
+  for line in lines-of(read-file(goals)) {
+    if starts-with(line, "GOAL ") {
+      let rest = line[5..len(line)]
+      match index-of(rest, " ") {
+        some(space) => {
+          flags += parse-int(rest[0..space])
+          paths += rest[space + 1..len(rest)]
+        }
+        none => panic "a goal line without a path: {}", line
+      }
+    } else if starts-with(line, "FAIL ") { failed += 1 }
+    else { panic "not a goal line: {}", line }
+  }
+  let srcs = [read-file(p) for p in paths]
+  reclaim-memory()
+  var us = 0
+  var bytes = 0
+  for k in 0..len(paths) {
+    release-memory()
+    let a = now-us()
+    let t = js.parse-opt(srcs[k], paths[k], flags[k])
+    us += now-us() - a
+    if is-none(t) { panic "{} parsed when its goal was settled, and not now", paths[k] }
+    bytes += len(srcs[k])
+  }
+  print "CORPUS ours files {} failed {} bytes {} us {}", len(paths) + failed, failed, bytes, us
 }
 
 record TreeSum { nodes: Int, sum: Int }
@@ -224,6 +282,8 @@ fn run() -> Int {
     "parse" => { parse-list(arg, if arg-count() > 3 then parse-int(arg-at(3)) else 1) 0 }
     "sum" => { sum-list(arg) 0 }
     "bench" => { bench-list(arg, if arg-count() > 3 then parse-int(arg-at(3)) else 5) 0 }
+    "goals" => { goals-list(arg) 0 }
+    "corpus" => { corpus-list(arg) 0 }
     _ => {
       print "usage: jsparse print FILE | check LIST | accepted LIST"
       1
