@@ -1249,22 +1249,26 @@ the table 12.8 → 0.2 ms, facts and Datalog 11.6 → 2.7 ms. Naming, a statemen
 ms; an edit that declares a new name, about 33 → 5 ms (on macOS). What a rebuild still does for
 every module is a short pass: each module's block, facts and names found unchanged.
 
-Rebuilds after one edit, on Linux (`tools/bench.py`, median of 7, 2026-11-29 at 8ac9ad3;
-`benchmarks/head-to-head/` has every way a build runs, for eight bundlers). The edit adds a
-statement to a module the app imports. Ours is the default serial plan, which rebuilds 1.5–2.9×
-faster than `--pipeline=full`; the one-shot column is `--pipeline=full`:
+Rebuilds after one edit, on Linux (`tools/bench.py`, median of 7; ours 2026-11-30 at 99e2b3a with
+hl 73162f7, the others 2026-11-29; `benchmarks/head-to-head/` has every way a build runs, for eight
+bundlers). The edit adds a statement to a module the app imports. Ours is the default serial plan,
+which rebuilds 1.7–2.2× faster than `--pipeline=full`; the one-shot column is `--pipeline=full`:
 
 | App | Rebuild (`--watch`) | esbuild `context().rebuild()` | Turbopack dev | Rolldown `watch()` | One-shot, ours / esbuild |
 |---|---|---|---|---|---|
-| zod (96 modules) | 3.9 ms | 16.6 ms | 12.0 ms | 10.0 ms | 50 ms / 30 ms |
-| date-fns | 8.3 ms | 16.7 ms | 8.0 ms | 9.0 ms | 39 ms / 32 ms |
-| rx (225 modules) | 6.0 ms | 11.3 ms | 7.8 ms | 8.0 ms | 36 ms / 29 ms |
-| three | 19.8 ms | 92.2 ms | 6.7 ms (drops the edit: the package says it has no side effects) | 40.0 ms (drops it too) | 110 ms / 102 ms |
-| 12 copies of zod | 33.6 ms | 81.0 ms | 17.0 ms | 44.0 ms | 155 ms / 115 ms |
-| 10,000 modules | 362 ms | 301 ms | 94 ms | 168 ms | 394 ms / 333 ms |
+| zod (96 modules) | 3.1 ms | 16.6 ms | 12.0 ms | 10.0 ms | 45 ms / 30 ms |
+| date-fns | 3.8 ms | 16.7 ms | 8.0 ms | 9.0 ms | 38 ms / 32 ms |
+| rx (225 modules) | 3.1 ms | 11.3 ms | 7.8 ms | 8.0 ms | 39 ms / 29 ms |
+| three | 24.2 ms | 92.2 ms | 6.7 ms (drops the edit: the package says it has no side effects) | 40.0 ms (drops it too) | 104 ms / 102 ms |
+| 12 copies of zod | 13.9 ms | 81.0 ms | 17.0 ms | 44.0 ms | 149 ms / 115 ms |
+| 10,000 modules | 72 ms | 301 ms | 94 ms | 168 ms | 401 ms / 333 ms |
 
-On 10,000 modules a rebuild still visits every module: "parse files ahead" takes 170 ms for one
-edited file, naming 108 ms and Datalog 67 ms, though only 23 answers are computed again.
+On 10,000 modules a rebuild was 362 ms the day before. Only 23 answers were made again; the rest
+was finding out that the others were current: each read of a dirty answer asked through its memo
+(now settled by its revision when the engine knows it current), each worker's table of answers
+emptied at every revision (now kept by node and revision), the module graph holding every file's
+symbol table (now apart), and linking's facts holding byte offsets (now none). See
+`benchmarks/head-to-head/README.md`.
 
 When this went in (dea365e, 2026-11-10), what it cost elsewhere, against the build before (instructions, which load does not move): a
 one-shot build 1–5% more, a watcher's first build 3–8% more (zod's makes 2,618 answers against
