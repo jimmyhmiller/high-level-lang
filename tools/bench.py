@@ -650,21 +650,57 @@ def headline(samples):
     if not samples: return None
     return med([s["wall"] * 1000 if "wall" in s else s["ms"] for s in samples])
 
-def shown(v, best):
-    if v is None: return "–"
-    s = f"{v:.0f}" if v >= 10 else f"{v:.1f}"
-    return f"**{s}**" if v == best else s
+# What each row is measured against: esbuild's own build of that kind. esbuild has no persistent
+# cache, so a cached run is against the fresh process esbuild runs instead, and a watcher's first
+# build from a warm cache against esbuild's watcher's first build. Both rebuild rows are against
+# esbuild's rebuild() (its own time), so the edit → output row shows what noticing and writing add,
+# esbuild's polling watcher included.
+BASELINE = {"one-shot": "one-shot", "one-shot --minify": "one-shot --minify",
+            "cache: cold": "one-shot", "cache: warm, unchanged": "one-shot", "cache: warm, one edit": "one-shot",
+            "watch: first build": "watch: first build", "watch: first build, warm cache": "watch: first build",
+            "watch: rebuild, own time": "watch: rebuild, own time", "watch: rebuild, edit → output": "watch: rebuild, own time"}
 
-summary = ["", "## Summary", "",
-           "Medians in ms. Fresh processes and first builds: wall time from the process's start; rebuilds: as the row says. "
-           "Fastest in bold; – where the tool has no such mode.", ""]
-for app in apps:
-    summary += [f"### {app}", "", "| | " + " | ".join(n for n, _, _, _ in tools) + " |", "|---" * (len(tools) + 1) + "|"]
-    for s in SCENARIOS:
-        vals = [headline(results[app][s].get(n, [])) for n, _, _, _ in tools]
-        best = min((v for v in vals if v is not None), default=None)
-        summary.append(f"| {s} | " + " | ".join(shown(v, best) for v in vals) + " |")
-    summary.append("")
+def ms(v): return "–" if v is None else f"{v:.0f}" if v >= 10 else f"{v:.1f}"
+
+def times(r):
+    """A multiple of the baseline, to two significant figures."""
+    return f"{r:.2f}×" if r < 1 else f"{r:.1f}×" if r < 10 else f"{r:.0f}×"
+
+base_tool = next((n for n, k, _, _ in tools if k == "esbuild"), None)
+if base_tool is None:
+    summary = ["", "## Summary", "", "Medians in ms; fastest in bold; – where the tool has no such mode.", ""]
+    for app in apps:
+        summary += [f"### {app}", "", "| | " + " | ".join(n for n, _, _, _ in tools) + " |", "|---" * (len(tools) + 1) + "|"]
+        for s in SCENARIOS:
+            vals = [headline(results[app][s].get(n, [])) for n, _, _, _ in tools]
+            best = min((v for v in vals if v is not None), default=None)
+            summary.append(f"| {s} | " + " | ".join(f"**{ms(v)}**" if v == best and v is not None else ms(v) for v in vals) + " |")
+        summary.append("")
+else:
+    others = [n for n, _, _, _ in tools if n != base_tool]
+    summary = ["", "## Summary", "",
+               f"Each tool's median time as a multiple of {base_tool}'s (lower is faster); the first column is "
+               f"{base_tool}'s, in ms. A row is against {base_tool}'s build of the same kind; {base_tool} has no "
+               f"persistent cache, so the cache rows are against its one-shot and the warm watcher's first build "
+               f"against its watcher's first build. Both rebuild rows are against its `rebuild()`, so its own "
+               f"edit → output shows what its polling watcher adds. Fastest in bold; – where the tool has no such mode.", ""]
+    for app in apps:
+        summary += [f"### {app}", "", f"| | {base_tool} (ms) | " + " | ".join(others) + " |", "|---" * (len(others) + 2) + "|"]
+        for s in SCENARIOS:
+            base = headline(results[app][BASELINE[s]].get(base_tool, []))
+            own = headline(results[app][s].get(base_tool, []))
+            vals = {n: headline(results[app][s].get(n, [])) for n in [base_tool] + others}
+            best = min((v for v in vals.values() if v is not None), default=None)
+            def rel(n):
+                v = vals[n]
+                if v is None or not base: return "–"
+                t = times(v / base)
+                return f"**{t}**" if v == best else t
+            first = "–" if base is None else ms(base)
+            if s != BASELINE[s] and own is not None: first = f"{first} ({times(own / base)})"
+            if s == BASELINE[s] and own == best and own is not None: first = f"**{first}**"
+            summary.append(f"| {s} | {first} | " + " | ".join(rel(n) for n in others) + " |")
+        summary.append("")
 lines[4 + len(tools):4 + len(tools)] = summary
 text = "\n".join(lines) + "\n"
 print(text)

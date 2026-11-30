@@ -47,93 +47,105 @@ python3 tools/bench.py --runs=7 --apps=zod,three,datefns,rx,manyzod,large --out=
 
 ## Summary
 
-Medians in ms. Fresh processes and first builds: wall time from the process's start. Rebuilds: "own
-time" as the tool reports it; "edit → output" from the edit's write until the output on disk has it
-(Turbopack dev: until it serves it). Fastest in bold.
+Each tool's median time as a multiple of esbuild's: below 1× is faster than esbuild, above is
+slower. The first column is esbuild's own time in ms, the baseline for that row.
+
+- One-shot and watch rows are against esbuild's build of the same kind.
+- esbuild has no persistent cache, so the cache rows are against its one-shot (what you run with
+  esbuild instead), and a watcher's first build from a warm cache against esbuild's watcher's first
+  build.
+- Both rebuild rows are against esbuild's `rebuild()`. "Own time" is as the tool reports it;
+  "edit → output" is from the edit's write until the output on disk has it (Turbopack dev: until it
+  serves it). esbuild's own edit → output is in brackets in the first column: what its polling
+  watcher adds.
+- Bold is the fastest of the tools that have that mode. – where a tool has no such mode.
+
+Times are wall time from the process's start for fresh processes and first builds. The milliseconds
+behind every cell are in `results.md`.
 
 ### zod
 
-| | ours | ours-serial | esbuild | turbopack | vite | rolldown | rspack | webpack | bun |
+| | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 50 | 84 | 30 | 151 | 145 | 80 | 105 | 432 | **24** |
-| one-shot --minify | 57 | 89 | 30 | 173 | 142 | 87 | 147 | 960 | **24** |
-| cache: cold | **72** | 106 | – | 161 | – | – | 121 | 628 | – |
-| cache: warm, unchanged | **35** | 41 | – | 36 | – | – | 94 | 290 | – |
-| cache: warm, one edit | **43** | 48 | – | 106 | – | – | 99 | 382 | – |
-| watch: first build | 56 | 80 | 69 | 140 | 142 | 76 | 95 | 437 | **27** |
-| watch: first build, warm cache | **31** | 33 | – | 48 | – | – | 101 | 288 | – |
-| watch: rebuild, own time | 9.7 | **3.9** | 17 | 12 | 20 | 10 | 22 | 101 | – |
-| watch: rebuild, edit → output | 10 | **5.0** | 121 | 19 | 25 | 14 | 26 | 104 | – |
+| one-shot | 30 | 1.7× | 2.8× | 5.1× | 4.9× | 2.7× | 3.5× | 14× | **0.81×** |
+| one-shot --minify | 30 | 1.9× | 2.9× | 5.7× | 4.7× | 2.9× | 4.9× | 32× | **0.79×** |
+| cache: cold | 30 | **2.4×** | 3.5× | 5.4× | – | – | 4.0× | 21× | – |
+| cache: warm, unchanged | 30 | **1.2×** | 1.4× | 1.2× | – | – | 3.2× | 9.7× | – |
+| cache: warm, one edit | 30 | **1.4×** | 1.6× | 3.6× | – | – | 3.3× | 13× | – |
+| watch: first build | 69 | 0.80× | 1.2× | 2.0× | 2.0× | 1.1× | 1.4× | 6.3× | **0.38×** |
+| watch: first build, warm cache | 69 | **0.45×** | 0.48× | 0.69× | – | – | 1.5× | 4.1× | – |
+| watch: rebuild, own time | 17 | 0.59× | **0.24×** | 0.72× | 1.2× | 0.60× | 1.3× | 6.1× | – |
+| watch: rebuild, edit → output | 17 (7.3×) | 0.63× | **0.30×** | 1.1× | 1.5× | 0.84× | 1.6× | 6.3× | – |
 
 ### three
 
-| | ours | ours-serial | esbuild | turbopack | vite | rolldown | rspack | webpack | bun |
+| | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 110 | 133 | 102 | 406 | 206 | 95 | 138 | 445 | **48** |
-| one-shot --minify | 125 | 168 | 109 | 563 | 202 | 93 | 205 | 1336 | **53** |
-| cache: cold | 128 | 137 | – | 488 | – | – | **121** | 590 | – |
-| cache: warm, unchanged | **36** | 42 | – | 75 | – | – | 96 | 254 | – |
-| cache: warm, one edit | 65 | 83 | – | **57** | – | – | 111 | 354 | – |
-| watch: first build | 137 | 111 | 142 | 444 | 174 | 92 | 107 | 441 | **47** |
-| watch: first build, warm cache | **32** | 37 | – | 80 | – | – | 101 | 249 | – |
-| watch: rebuild, own time | 57 | 20 | 92 | **6.7** | 64 | 40 | 46 | 125 | – |
-| watch: rebuild, edit → output | 59 | **22** | 186 | – | 68 | 45 | 50 | 130 | – |
+| one-shot | 102 | 1.1× | 1.3× | 4.0× | 2.0× | 0.93× | 1.3× | 4.4× | **0.47×** |
+| one-shot --minify | 109 | 1.2× | 1.6× | 5.2× | 1.9× | 0.86× | 1.9× | 12× | **0.48×** |
+| cache: cold | 102 | 1.3× | 1.3× | 4.8× | – | – | **1.2×** | 5.8× | – |
+| cache: warm, unchanged | 102 | **0.36×** | 0.41× | 0.74× | – | – | 0.94× | 2.5× | – |
+| cache: warm, one edit | 102 | 0.64× | 0.81× | **0.56×** | – | – | 1.1× | 3.5× | – |
+| watch: first build | 142 | 0.97× | 0.78× | 3.1× | 1.2× | 0.65× | 0.75× | 3.1× | **0.33×** |
+| watch: first build, warm cache | 142 | **0.23×** | 0.26× | 0.56× | – | – | 0.71× | 1.7× | – |
+| watch: rebuild, own time | 92 | 0.62× | 0.21× | **0.07×** | 0.69× | 0.43× | 0.50× | 1.4× | – |
+| watch: rebuild, edit → output | 92 (2.0×) | 0.64× | **0.24×** | – | 0.74× | 0.49× | 0.54× | 1.4× | – |
 
 ### datefns
 
-| | ours | ours-serial | esbuild | turbopack | vite | rolldown | rspack | webpack | bun |
+| | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 39 | 60 | 32 | 85 | 169 | 74 | 113 | 364 | **24** |
-| one-shot --minify | 56 | 64 | 33 | 102 | 141 | 76 | 119 | 611 | **23** |
-| cache: cold | **86** | 97 | – | 112 | – | – | 128 | 537 | – |
-| cache: warm, unchanged | **39** | 45 | – | 44 | – | – | 142 | 288 | – |
-| cache: warm, one edit | **47** | 61 | – | 70 | – | – | 148 | 340 | – |
-| watch: first build | 67 | 82 | 72 | 93 | 142 | 71 | 104 | 354 | **27** |
-| watch: first build, warm cache | **32** | 35 | – | 46 | – | – | 107 | 274 | – |
-| watch: rebuild, own time | 16 | 8.3 | 17 | **8.0** | 14 | 9.0 | 32 | 70 | – |
-| watch: rebuild, edit → output | 17 | **8.8** | 21 | 14 | 17 | 12 | 35 | 74 | – |
+| one-shot | 32 | 1.2× | 1.9× | 2.7× | 5.3× | 2.3× | 3.5× | 11× | **0.75×** |
+| one-shot --minify | 33 | 1.7× | 1.9× | 3.1× | 4.3× | 2.3× | 3.6× | 19× | **0.70×** |
+| cache: cold | 32 | **2.7×** | 3.0× | 3.5× | – | – | 4.0× | 17× | – |
+| cache: warm, unchanged | 32 | **1.2×** | 1.4× | 1.4× | – | – | 4.4× | 9.0× | – |
+| cache: warm, one edit | 32 | **1.5×** | 1.9× | 2.2× | – | – | 4.6× | 11× | – |
+| watch: first build | 72 | 0.94× | 1.2× | 1.3× | 2.0× | 0.99× | 1.5× | 4.9× | **0.38×** |
+| watch: first build, warm cache | 72 | **0.45×** | 0.48× | 0.64× | – | – | 1.5× | 3.8× | – |
+| watch: rebuild, own time | 17 | 0.98× | 0.50× | **0.48×** | 0.84× | 0.54× | 1.9× | 4.2× | – |
+| watch: rebuild, edit → output | 17 (1.3×) | 1.0× | **0.53×** | 0.86× | 1.0× | 0.75× | 2.1× | 4.5× | – |
 
 ### rx
 
-| | ours | ours-serial | esbuild | turbopack | vite | rolldown | rspack | webpack | bun |
+| | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 36 | 56 | 29 | 85 | 166 | 74 | 88 | 296 | **21** |
-| one-shot --minify | 42 | 61 | 30 | 101 | 149 | 76 | 99 | 517 | **19** |
-| cache: cold | **79** | 83 | – | 107 | – | – | 99 | 442 | – |
-| cache: warm, unchanged | 37 | **36** | – | 42 | – | – | 92 | 265 | – |
-| cache: warm, one edit | **45** | 50 | – | 76 | – | – | 97 | 323 | – |
-| watch: first build | 61 | 72 | 60 | 88 | 140 | 71 | 80 | 292 | **22** |
-| watch: first build, warm cache | 33 | **32** | – | 46 | – | – | 80 | 249 | – |
-| watch: rebuild, own time | 15 | **6.0** | 11 | 7.8 | 12 | 8.0 | 13 | 44 | – |
-| watch: rebuild, edit → output | 15 | **6.7** | 116 | 14 | 15 | 12 | 16 | 49 | – |
+| one-shot | 29 | 1.2× | 1.9× | 2.9× | 5.7× | 2.5× | 3.0× | 10× | **0.71×** |
+| one-shot --minify | 30 | 1.4× | 2.0× | 3.4× | 4.9× | 2.5× | 3.3× | 17× | **0.64×** |
+| cache: cold | 29 | **2.7×** | 2.8× | 3.7× | – | – | 3.4× | 15× | – |
+| cache: warm, unchanged | 29 | 1.3× | **1.2×** | 1.4× | – | – | 3.1× | 9.0× | – |
+| cache: warm, one edit | 29 | **1.5×** | 1.7× | 2.6× | – | – | 3.3× | 11× | – |
+| watch: first build | 60 | 1.0× | 1.2× | 1.5× | 2.3× | 1.2× | 1.3× | 4.9× | **0.38×** |
+| watch: first build, warm cache | 60 | 0.55× | **0.54×** | 0.78× | – | – | 1.3× | 4.2× | – |
+| watch: rebuild, own time | 11 | 1.3× | **0.53×** | 0.69× | 1.1× | 0.71× | 1.2× | 3.9× | – |
+| watch: rebuild, edit → output | 11 (10×) | 1.3× | **0.59×** | 1.3× | 1.4× | 1.0× | 1.4× | 4.3× | – |
 
 ### manyzod (twelve copies of zod)
 
-| | ours | ours-serial | esbuild | turbopack | vite | rolldown | rspack | webpack | bun |
+| | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 155 | 594 | 115 | 963 | 268 | 113 | 173 | 1496 | **70** |
-| one-shot --minify | 216 | 703 | 103 | 1715 | 227 | 152 | 478 | 6117 | **55** |
-| cache: cold | 397 | 766 | – | 1171 | – | – | **188** | 1876 | – |
-| cache: warm, unchanged | 103 | 119 | – | **64** | – | – | 152 | 688 | – |
-| cache: warm, one edit | 184 | 190 | – | 884 | – | – | **171** | 1080 | – |
-| watch: first build | 346 | 720 | 141 | 788 | 214 | 117 | 153 | 2921 | **63** |
-| watch: first build, warm cache | **80** | 90 | – | 231 | – | – | 136 | 1259 | – |
-| watch: rebuild, own time | 51 | 34 | 81 | **17** | 89 | 44 | 110 | 1272 | – |
-| watch: rebuild, edit → output | 54 | 35 | 201 | **25** | 94 | 48 | 114 | 1290 | – |
+| one-shot | 115 | 1.4× | 5.2× | 8.4× | 2.3× | 0.98× | 1.5× | 13× | **0.61×** |
+| one-shot --minify | 103 | 2.1× | 6.8× | 17× | 2.2× | 1.5× | 4.6× | 60× | **0.54×** |
+| cache: cold | 115 | 3.5× | 6.7× | 10× | – | – | **1.6×** | 16× | – |
+| cache: warm, unchanged | 115 | 0.89× | 1.0× | **0.56×** | – | – | 1.3× | 6.0× | – |
+| cache: warm, one edit | 115 | 1.6× | 1.7× | 7.7× | – | – | **1.5×** | 9.4× | – |
+| watch: first build | 141 | 2.5× | 5.1× | 5.6× | 1.5× | 0.83× | 1.1× | 21× | **0.45×** |
+| watch: first build, warm cache | 141 | **0.57×** | 0.64× | 1.6× | – | – | 0.97× | 8.9× | – |
+| watch: rebuild, own time | 81 | 0.63× | 0.41× | **0.21×** | 1.1× | 0.54× | 1.4× | 16× | – |
+| watch: rebuild, edit → output | 81 (2.5×) | 0.66× | 0.43× | **0.31×** | 1.2× | 0.59× | 1.4× | 16× | – |
 
 ### large (10,000 modules)
 
-| | ours | ours-serial | esbuild | turbopack | vite | rolldown | rspack | webpack | bun |
+| | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 394 | 821 | 333 | 3791 | 356 | 239 | 493 | 2973 | **195** |
-| one-shot --minify | 552 | 1023 | 308 | 7943 | 348 | 284 | 5606 | 6412 | **191** |
-| cache: cold | 2016 | 2247 | – | 3675 | – | – | **557** | 4545 | – |
-| cache: warm, unchanged | 425 | 420 | – | **99** | – | – | 380 | 1975 | – |
-| cache: warm, one edit | 935 | 793 | – | 2920 | – | – | **390** | 3337 | – |
-| watch: first build | 2307 | 2424 | 360 | 1560 | 445 | 353 | 511 | 3146 | **217** |
-| watch: first build, warm cache | 496 | 289 | – | **205** | – | – | 348 | 2045 | – |
-| watch: rebuild, own time | 699 | 362 | 301 | **94** | 240 | 168 | 614 | 2200 | 186 |
-| watch: rebuild, edit → output | 724 | 372 | 421 | **107** | 246 | 173 | 617 | 2211 | 219 |
+| one-shot | 333 | 1.2× | 2.5× | 11× | 1.1× | 0.72× | 1.5× | 8.9× | **0.59×** |
+| one-shot --minify | 308 | 1.8× | 3.3× | 26× | 1.1× | 0.92× | 18× | 21× | **0.62×** |
+| cache: cold | 333 | 6.1× | 6.7× | 11× | – | – | **1.7×** | 14× | – |
+| cache: warm, unchanged | 333 | 1.3× | 1.3× | **0.30×** | – | – | 1.1× | 5.9× | – |
+| cache: warm, one edit | 333 | 2.8× | 2.4× | 8.8× | – | – | **1.2×** | 10× | – |
+| watch: first build | 360 | 6.4× | 6.7× | 4.3× | 1.2× | 0.98× | 1.4× | 8.7× | **0.60×** |
+| watch: first build, warm cache | 360 | 1.4× | 0.80× | **0.57×** | – | – | 0.97× | 5.7× | – |
+| watch: rebuild, own time | 301 | 2.3× | 1.2× | **0.31×** | 0.80× | 0.56× | 2.0× | 7.3× | 0.62× |
+| watch: rebuild, edit → output | 301 (1.4×) | 2.4× | 1.2× | **0.36×** | 0.82× | 0.57× | 2.0× | 7.3× | 0.73× |
 
 Notes on the cells:
 
