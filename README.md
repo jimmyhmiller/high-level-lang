@@ -1249,8 +1249,8 @@ the table 12.8 → 0.2 ms, facts and Datalog 11.6 → 2.7 ms. Naming, a statemen
 ms; an edit that declares a new name, about 33 → 5 ms (on macOS). What a rebuild still does for
 every module is a short pass: each module's block, facts and names found unchanged.
 
-Rebuilds after one edit, on Linux (`tools/bench.py`, median of 7; ours 2026-11-30 at 99e2b3a with
-hl 73162f7, three and Bun 2026-11-30, the others 2026-11-29; `benchmarks/head-to-head/` has every
+Rebuilds after one edit, on Linux (`tools/bench.py`, median of 7; ours 2026-11-30 at 01a9d0d with
+hl 534d197, three and Bun 2026-11-30, the others 2026-11-29; `benchmarks/head-to-head/` has every
 way a build runs, for eight bundlers). The edit adds a statement to a module the app imports (on
 three, inside `Vector3.applyMatrix4`, which the app calls, so no bundler can leave it out). Each
 cell is the time from the edit's write until the output has it, measured from outside the same way
@@ -1260,12 +1260,12 @@ esbuild's watch mode polls. Ours is the default serial plan, which rebuilds 1.5�
 
 | App | Ours (`--watch`) | esbuild `--watch` | Turbopack dev | Rolldown `watch()` | Bun `--watch` | One-shot, ours / esbuild |
 |---|---|---|---|---|---|---|
-| zod (96 modules) | 3.8 ms | 120.5 ms | 18.9 ms | 14.0 ms | 13.8 ms | 45 ms / 30 ms |
-| date-fns | 4.9 ms | 21.5 ms | 14.3 ms | 12.5 ms | 17.0 ms | 38 ms / 32 ms |
-| rx (225 modules) | 3.7 ms | 116.1 ms | 14.3 ms | 11.8 ms | 14.0 ms | 39 ms / 29 ms |
-| three | 63.5 ms | 163.1 ms | 148.8 ms | 47.6 ms | 35.7 ms | 101 ms / 69 ms |
-| 12 copies of zod | 17.2 ms | 200.9 ms | 25.3 ms | 47.6 ms | 61.3 ms | 149 ms / 115 ms |
-| 10,000 modules | 83.8 ms | 421.0 ms | 107.4 ms | 173.1 ms | 218.8 ms | 401 ms / 333 ms |
+| zod (96 modules) | 4.5 ms | 120.5 ms | 18.9 ms | 14.0 ms | 13.8 ms | 47 ms / 30 ms |
+| date-fns | 4.1 ms | 21.5 ms | 14.3 ms | 12.5 ms | 17.0 ms | 38 ms / 32 ms |
+| rx (225 modules) | 3.1 ms | 116.1 ms | 14.3 ms | 11.8 ms | 14.0 ms | 39 ms / 29 ms |
+| three | 66.6 ms | 163.1 ms | 148.8 ms | 47.6 ms | 35.7 ms | 99 ms / 69 ms |
+| 12 copies of zod | 14.5 ms | 200.9 ms | 25.3 ms | 47.6 ms | 61.3 ms | 151 ms / 115 ms |
+| 10,000 modules | 85.1 ms | 421.0 ms | 107.4 ms | 173.1 ms | 218.8 ms | 389 ms / 333 ms |
 
 On three the edit is to a 1.5 MB module, read and analysed again whole: Bun, Rolldown and Rspack
 (52 ms) are faster there.
