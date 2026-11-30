@@ -12,6 +12,9 @@ const [pkg, root, entry, module, mode, edits, ...flags] = process.argv.slice(2);
 const { rolldown, watch } = await import(pathToFileURL(path.join(pkg, "dist", "index.mjs")).href);
 const file = path.join(root, module);
 const original = fs.readFileSync(file, "utf8");
+// Where bench.py puts each edit's new statement (BENCH_EDIT_AT, the top when unset).
+const editAt = Number(process.env.BENCH_EDIT_AT ?? 0);
+const edited = (marker) => original.slice(0, editAt) + `console.log("${marker}");\n` + original.slice(editAt);
 const outDir = path.join(root, "out", "rolldown");
 
 const write = (text) => {
@@ -52,7 +55,7 @@ for (let i = 0; i < Number(edits); i++) {
   const marker = `rolldown edit ${i} ${Date.now()}`;
   const done = ended();
   t = performance.now();
-  write(`console.log("${marker}");\n` + original);
+  write(edited(marker));
   const timeout = setTimeout(() => { if (waiting) waiting.reject(new Error("rolldown never rebuilt after the edit")); }, 30000);
   own.push(await done);
   clearTimeout(timeout);

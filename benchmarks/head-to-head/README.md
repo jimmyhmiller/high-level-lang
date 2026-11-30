@@ -42,7 +42,7 @@ later file's tools replace an earlier one's.
 | app | what | the edit |
 |---|---|---|
 | zod | `tests/apps/zod.js`, 96 modules | a statement added at the top of a module in the middle of the bundle, in `node_modules` |
-| three | `tests/apps/three.js` | the same, in `three.module.js` (a package that says it has no side effects) |
+| three | `tests/apps/three.js` | a statement at the start of `Vector3.applyMatrix4` in `three.core.js`, which the app calls (from 2026-11-30; the tables below still have the first run's edit, at the top of `three.module.js`, which every bundler but esbuild and ours leaves out: see the notes) |
 | datefns | `tests/apps/datefns.js` | the same |
 | rx | `tests/apps/rx.js`, 225 modules | the same |
 | manyzod | twelve copies of zod, one entry | the same, in one copy |

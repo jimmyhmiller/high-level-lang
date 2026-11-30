@@ -14,6 +14,9 @@ const [pkg, root, entry, module, mode, edits, ...flags] = process.argv.slice(2);
 const { build } = await import(pathToFileURL(path.join(pkg, "dist", "node", "index.js")).href);
 const file = path.join(root, module);
 const original = fs.readFileSync(file, "utf8");
+// Where bench.py puts each edit's new statement (BENCH_EDIT_AT, the top when unset).
+const editAt = Number(process.env.BENCH_EDIT_AT ?? 0);
+const edited = (marker) => original.slice(0, editAt) + `console.log("${marker}");\n` + original.slice(editAt);
 
 const write = (text) => {
   fs.writeFileSync(file + ".bench-tmp", text);
@@ -67,7 +70,7 @@ for (let i = 0; i < Number(edits); i++) {
   const marker = `vite edit ${i}`;
   const done = ended();
   t = performance.now();
-  write(`console.log("${marker}");\n` + original);
+  write(edited(marker));
   const timeout = setTimeout(() => { if (waiting) waiting.reject(new Error("vite never rebuilt after the edit")); }, 30000);
   own.push(await done);
   clearTimeout(timeout);

@@ -21,6 +21,9 @@ const exported = await import(pathToFileURL(path.join(pkg, kind === "rspack" ? "
 const bundler = kind === "rspack" ? (exported.rspack ?? exported.default.rspack) : exported.default;
 const file = path.join(root, module);
 const original = fs.readFileSync(file, "utf8");
+// Where bench.py puts each edit's new statement (BENCH_EDIT_AT, the top when unset).
+const editAt = Number(process.env.BENCH_EDIT_AT ?? 0);
+const edited = (marker) => original.slice(0, editAt) + `console.log("${marker}");\n` + original.slice(editAt);
 const outDir = path.join(root, "out", kind);
 
 const write = (text) => {
@@ -86,7 +89,7 @@ for (let i = 1; i <= Number(edits); i++) {
   marker = `bench edit ${kind} ${i} ${Date.now()}`;
   builds = [];
   t = performance.now();
-  write(`console.log("${marker}");\n` + original);
+  write(edited(marker));
   // The first build after the write whose output has the edit; when none does within 3 s of the
   // first build after it (a package that says it has no side effects may let the bundler drop a
   // statement made only for its effect), that first build, counted as missing the edit.

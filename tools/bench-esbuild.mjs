@@ -13,6 +13,9 @@ const [pkg, root, entry, module, edits, ...flags] = process.argv.slice(2);
 const esbuild = createRequire(path.join(pkg, "package.json"))(pkg);
 const file = path.join(root, module);
 const original = fs.readFileSync(file, "utf8");
+// Where bench.py puts each edit's new statement (BENCH_EDIT_AT, the top when unset).
+const editAt = Number(process.env.BENCH_EDIT_AT ?? 0);
+const edited = (marker) => original.slice(0, editAt) + `console.log("${marker}");\n` + original.slice(editAt);
 const outfile = path.join(root, "out", "esbuild.js");
 
 const write = (text) => {
@@ -49,7 +52,7 @@ if (flags.includes("--watch")) {
     await new Promise((r) => setTimeout(r, 200));
     const marker = `esbuild edit ${i} ${Date.now()}`;
     t = performance.now();
-    write(`console.log("${marker}");\n` + original);
+    write(edited(marker));
     await until(marker, "the edit");
     rebuilds.push(performance.now() - t);
   }

@@ -126,6 +126,8 @@ def prepare(app):
         shutil.copytree(os.path.join(TESTS, "apps"), os.path.join(root, "apps"), symlinks=True)
         shutil.copytree(os.path.join(TESTS, "node_modules"), os.path.join(root, "node_modules"), symlinks=True)
         entry = next(os.path.join("apps", f) for f in sorted(os.listdir(os.path.join(root, "apps"))) if f.split(".")[0] == app)
+    if app in EDIT_IN:
+        return root, entry, EDIT_IN[app][0]
     # A module from the middle of the bundle's sources.
     esb = next(p for _, k, p, _ in tools if k == "esb")
     p = subprocess.run([esb, entry, "--sourcemap", "--outfile=out/map.js"], cwd=root, capture_output=True, text=True)
@@ -134,13 +136,30 @@ def prepare(app):
     module = os.path.relpath(os.path.normpath(os.path.join(root, "out", sources[len(sources) // 2])), root)
     return root, entry, module
 
-edits = 0
+# Where an app's edit goes when the top of a module from the middle of its sources will not do: a
+# file, and the text the new statement goes right after, inside a function the app calls. three's
+# middle module is three.module.js, whose own code the app never runs (it only passes on what
+# three.core.js exports): a bundler that skips such a module of a package with no side effects
+# (Turbopack, webpack, Rspack, Rolldown, Vite) leaves the edit out, and one that keeps it as esbuild
+# does (ours) has more to do. In Vector3's applyMatrix4, which the app calls, every bundler must
+# keep it.
+EDIT_IN = {"three": ("node_modules/three/build/three.core.js", "class Vector3 {", "\tapplyMatrix4( m ) {\n")}
+
+def edit_at(app, original):
+    """Where the new statement goes in the module: its top, or as `EDIT_IN` says."""
+    if app not in EDIT_IN: return 0
+    _, within, after = EDIT_IN[app]
+    start = original.index(within)
+    return original.index(after, start) + len(after)
+
+edits, edit_offset = 0, 0
 def edit(root, module, original):
-    """The module with one new statement at its top, never the same twice: what it says."""
+    """The module with one new statement where the app's edits go, never the same twice: what it
+    says. The Node harnesses put theirs at the same place (BENCH_EDIT_AT)."""
     global edits
     edits += 1
     marker = f"bench edit {edits} {time.time_ns()}"
-    write(root, module, f'console.log("{marker}");\n' + original)
+    write(root, module, original[:edit_offset] + f'console.log("{marker}");\n' + original[edit_offset:])
     return marker
 
 MAC = sys.platform == "darwin"
@@ -596,6 +615,8 @@ if saved:
 for app in ([] if saved else apps):
     root, entry, module = prepare(app)
     original = open(os.path.join(root, module)).read()
+    edit_offset = edit_at(app, original)
+    os.environ["BENCH_EDIT_AT"] = str(edit_offset)
     print(f"== {app}: {entry}, editing {module}", flush=True)
     results[app] = {s: {} for s in SCENARIOS}
     notes[app] = {}
