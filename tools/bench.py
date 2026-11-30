@@ -153,13 +153,18 @@ def edit_at(app, original):
     return original.index(after, start) + len(after)
 
 edits, edit_offset = 0, 0
-def edit(root, module, original):
+def edit(root, module, original, in_place=False):
     """The module with one new statement where the app's edits go, never the same twice: what it
-    says. The Node harnesses put theirs at the same place (BENCH_EDIT_AT)."""
+    says. The Node harnesses put theirs at the same place (BENCH_EDIT_AT). Written whole and moved
+    into place, or, `in_place`, written over the file as it is (see `bench_bun`)."""
     global edits
     edits += 1
     marker = f"bench edit {edits} {time.time_ns()}"
-    write(root, module, original[:edit_offset] + f'console.log("{marker}");\n' + original[edit_offset:])
+    text = original[:edit_offset] + f'console.log("{marker}");\n' + original[edit_offset:]
+    if in_place:
+        with open(os.path.join(root, module), "w") as f: f.write(text)
+    else:
+        write(root, module, text)
     return marker
 
 MAC = sys.platform == "darwin"
@@ -577,13 +582,13 @@ def bench_bun(r, name, bun, extra, root, entry, module, original):
         own, e2e = [], []
         for i in range(runs):
             time.sleep(0.3)
-            marker = edit(root, module, original)
+            # On Linux bun's watcher watches a file under node_modules by itself, not its directory,
+            # and misses one replaced by a rename (on macOS it sees both): its edits are written in
+            # place, as an editor that saves in place writes them.
+            marker = edit(root, module, original, in_place=True)
             t0 = time.perf_counter()
             seen = until_has(os.path.join(root, out), marker, timeout=10)
             got = w.wait(BUN_BUNDLED, after=t0, timeout=1)
-            if got is None and seen is None and i == 0 and "node_modules" in module.split(os.sep):
-                # On Linux bun's watcher does not see files under node_modules (it does on macOS).
-                return "rebuild not measured: bun build --watch never rebuilt after an edit to a file under node_modules"
             if got is None or seen is None: raise RuntimeError(f"bun build --watch: no rebuild after edit {i + 1}:\n" + w.said())
             e2e.append({"ms": (seen - t0) * 1000})
             own.append({"ms": float(got[1].group(1))})

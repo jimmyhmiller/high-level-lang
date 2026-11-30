@@ -42,7 +42,7 @@ later file's tools replace an earlier one's.
 | app | what | the edit |
 |---|---|---|
 | zod | `tests/apps/zod.js`, 96 modules | a statement added at the top of a module in the middle of the bundle, in `node_modules` |
-| three | `tests/apps/three.js` | a statement at the start of `Vector3.applyMatrix4` in `three.core.js`, which the app calls (from 2026-11-30; the tables below still have the first run's edit, at the top of `three.module.js`, which every bundler but esbuild and ours leaves out: see the notes) |
+| three | `tests/apps/three.js` | a statement at the start of `Vector3.applyMatrix4` in `three.core.js`, which the app calls (see the notes) |
 | datefns | `tests/apps/datefns.js` | the same |
 | rx | `tests/apps/rx.js`, 225 modules | the same |
 | manyzod | twelve copies of zod, one entry | the same, in one copy |
@@ -70,57 +70,57 @@ behind every cell are in `results.md`.
 
 | | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 30 | 1.5× | 3.1× | 5.1× | 4.9× | 2.7× | 3.5× | 14× | **0.81×** |
-| one-shot --minify | 30 | 1.8× | 3.2× | 5.7× | 4.7× | 2.9× | 4.9× | 32× | **0.79×** |
+| one-shot | 30 | 1.5× | 3.1× | 5.1× | 4.9× | 2.7× | 3.5× | 14× | **0.83×** |
+| one-shot --minify | 30 | 1.8× | 3.2× | 5.7× | 4.7× | 2.9× | 4.9× | 32× | **0.77×** |
 | cache: cold | 30 | **2.4×** | 3.5× | 5.4× | – | – | 4.0× | 21× | – |
 | cache: warm, unchanged | 30 | **0.93×** | 1.2× | 1.2× | – | – | 3.2× | 9.7× | – |
 | cache: warm, one edit | 30 | **1.3×** | 1.7× | 3.6× | – | – | 3.3× | 13× | – |
-| watch: first build | 69 | 0.83× | 1.4× | 2.0× | 2.0× | 1.1× | 1.4× | 6.3× | **0.38×** |
+| watch: first build | 69 | 0.83× | 1.4× | 2.0× | 2.0× | 1.1× | 1.4× | 6.3× | **0.37×** |
 | watch: first build, warm cache | 69 | **0.38×** | 0.46× | 0.69× | – | – | 1.5× | 4.1× | – |
-| watch: rebuild, own time | 17 | 0.34× | **0.19×** | 0.72× | 1.2× | 0.60× | 1.3× | 6.1× | – |
-| watch: rebuild, edit → output | 17 (7.3×) | 0.38× | **0.23×** | 1.1× | 1.5× | 0.84× | 1.6× | 6.3× | – |
+| watch: rebuild, own time | 17 | 0.34× | **0.19×** | 0.72× | 1.2× | 0.60× | 1.3× | 6.1× | 0.48× |
+| watch: rebuild, edit → output | 17 (7.3×) | 0.38× | **0.23×** | 1.1× | 1.5× | 0.84× | 1.6× | 6.3× | 0.83× |
 
 ### three
 
 | | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 102 | 1.0× | 1.5× | 4.0× | 2.0× | 0.93× | 1.3× | 4.4× | **0.47×** |
-| one-shot --minify | 109 | 1.1× | 1.4× | 5.2× | 1.9× | 0.86× | 1.9× | 12× | **0.48×** |
-| cache: cold | 102 | 1.2× | 1.3× | 4.8× | – | – | **1.2×** | 5.8× | – |
-| cache: warm, unchanged | 102 | **0.31×** | 0.35× | 0.74× | – | – | 0.94× | 2.5× | – |
-| cache: warm, one edit | 102 | 0.61× | 0.69× | **0.56×** | – | – | 1.1× | 3.5× | – |
-| watch: first build | 142 | 0.92× | 0.74× | 3.1× | 1.2× | 0.65× | 0.75× | 3.1× | **0.33×** |
-| watch: first build, warm cache | 142 | **0.21×** | 0.21× | 0.56× | – | – | 0.71× | 1.7× | – |
-| watch: rebuild, own time | 92 | 0.24× | 0.26× | **0.07×** | 0.69× | 0.43× | 0.50× | 1.4× | – |
-| watch: rebuild, edit → output | 92 (2.0×) | **0.27×** | 0.28× | – | 0.74× | 0.49× | 0.54× | 1.4× | – |
+| one-shot | 69 | 1.5× | 2.2× | 3.6× | 2.9× | 1.3× | 2.0× | 6.6× | **0.66×** |
+| one-shot --minify | 65 | 1.8× | 2.5× | 4.5× | 2.7× | 1.6× | 3.0× | 20× | **0.76×** |
+| cache: cold | 69 | **1.7×** | 1.8× | 3.7× | – | – | 2.0× | 9.0× | – |
+| cache: warm, unchanged | 69 | **0.43×** | 0.47× | 0.55× | – | – | 1.5× | 3.7× | – |
+| cache: warm, one edit | 69 | **1.4×** | 1.6× | 2.9× | – | – | 2.1× | 6.9× | – |
+| watch: first build | 102 | 1.3× | 1.1× | 2.5× | 1.7× | 0.94× | 1.1× | 4.5× | **0.45×** |
+| watch: first build, warm cache | 102 | 0.30× | **0.30×** | 0.53× | – | – | 0.88× | 2.5× | – |
+| watch: rebuild, own time | 50 | 1.1× | 1.2× | **0.15×** | 1.2× | 0.82× | 0.92× | 2.2× | 0.54× |
+| watch: rebuild, edit → output | 50 (3.3×) | 1.2× | 1.3× | 3.0× | 1.3× | 0.95× | 1.0× | 2.3× | **0.72×** |
 
 ### datefns
 
 | | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 32 | 1.2× | 1.9× | 2.7× | 5.3× | 2.3× | 3.5× | 11× | **0.75×** |
-| one-shot --minify | 33 | 1.5× | 1.7× | 3.1× | 4.3× | 2.3× | 3.6× | 19× | **0.70×** |
+| one-shot | 32 | 1.2× | 1.9× | 2.7× | 5.3× | 2.3× | 3.5× | 11× | **0.73×** |
+| one-shot --minify | 33 | 1.5× | 1.7× | 3.1× | 4.3× | 2.3× | 3.6× | 19× | **0.68×** |
 | cache: cold | 32 | **2.6×** | 2.9× | 3.5× | – | – | 4.0× | 17× | – |
 | cache: warm, unchanged | 32 | **1.1×** | 1.1× | 1.4× | – | – | 4.4× | 9.0× | – |
 | cache: warm, one edit | 32 | **1.4×** | 1.7× | 2.2× | – | – | 4.6× | 11× | – |
-| watch: first build | 72 | 0.96× | 1.1× | 1.3× | 2.0× | 0.99× | 1.5× | 4.9× | **0.38×** |
+| watch: first build | 72 | 0.96× | 1.1× | 1.3× | 2.0× | 0.99× | 1.5× | 4.9× | **0.36×** |
 | watch: first build, warm cache | 72 | **0.41×** | 0.44× | 0.64× | – | – | 1.5× | 3.8× | – |
-| watch: rebuild, own time | 17 | 0.49× | **0.23×** | 0.48× | 0.84× | 0.54× | 1.9× | 4.2× | – |
-| watch: rebuild, edit → output | 17 (1.3×) | 0.53× | **0.29×** | 0.86× | 1.0× | 0.75× | 2.1× | 4.5× | – |
+| watch: rebuild, own time | 17 | 0.49× | **0.23×** | 0.48× | 0.84× | 0.54× | 1.9× | 4.2× | 0.48× |
+| watch: rebuild, edit → output | 17 (1.3×) | 0.53× | **0.29×** | 0.86× | 1.0× | 0.75× | 2.1× | 4.5× | 1.0× |
 
 ### rx
 
 | | esbuild (ms) | ours | ours-serial | turbopack | vite | rolldown | rspack | webpack | bun |
 |---|---|---|---|---|---|---|---|---|---|
-| one-shot | 29 | 1.3× | 2.1× | 2.9× | 5.7× | 2.5× | 3.0× | 10× | **0.71×** |
+| one-shot | 29 | 1.3× | 2.1× | 2.9× | 5.7× | 2.5× | 3.0× | 10× | **0.67×** |
 | one-shot --minify | 30 | 1.2× | 2.1× | 3.4× | 4.9× | 2.5× | 3.3× | 17× | **0.64×** |
 | cache: cold | 29 | **2.6×** | 3.3× | 3.7× | – | – | 3.4× | 15× | – |
 | cache: warm, unchanged | 29 | **1.1×** | 1.3× | 1.4× | – | – | 3.1× | 9.0× | – |
 | cache: warm, one edit | 29 | **1.4×** | 1.8× | 2.6× | – | – | 3.3× | 11× | – |
 | watch: first build | 60 | 1.0× | 1.5× | 1.5× | 2.3× | 1.2× | 1.3× | 4.9× | **0.38×** |
 | watch: first build, warm cache | 60 | **0.49×** | 0.58× | 0.78× | – | – | 1.3× | 4.2× | – |
-| watch: rebuild, own time | 11 | 0.61× | **0.27×** | 0.69× | 1.1× | 0.71× | 1.2× | 3.9× | – |
-| watch: rebuild, edit → output | 11 (10×) | 0.68× | **0.33×** | 1.3× | 1.4× | 1.0× | 1.4× | 4.3× | – |
+| watch: rebuild, own time | 11 | 0.61× | **0.27×** | 0.69× | 1.1× | 0.71× | 1.2× | 3.9× | 0.44× |
+| watch: rebuild, edit → output | 11 (10×) | 0.68× | **0.33×** | 1.3× | 1.4× | 1.0× | 1.4× | 4.3× | 1.2× |
 
 ### manyzod (twelve copies of zod)
 
@@ -131,10 +131,10 @@ behind every cell are in `results.md`.
 | cache: cold | 115 | 3.4× | 6.4× | 10× | – | – | **1.6×** | 16× | – |
 | cache: warm, unchanged | 115 | **0.54×** | 0.60× | 0.56× | – | – | 1.3× | 6.0× | – |
 | cache: warm, one edit | 115 | 1.5× | **1.4×** | 7.7× | – | – | 1.5× | 9.4× | – |
-| watch: first build | 141 | 2.4× | 4.9× | 5.6× | 1.5× | 0.83× | 1.1× | 21× | **0.45×** |
+| watch: first build | 141 | 2.4× | 4.9× | 5.6× | 1.5× | 0.83× | 1.1× | 21× | **0.48×** |
 | watch: first build, warm cache | 141 | **0.44×** | 0.47× | 1.6× | – | – | 0.97× | 8.9× | – |
-| watch: rebuild, own time | 81 | 0.28× | **0.17×** | 0.21× | 1.1× | 0.54× | 1.4× | 16× | – |
-| watch: rebuild, edit → output | 81 (2.5×) | 0.31× | **0.21×** | 0.31× | 1.2× | 0.59× | 1.4× | 16× | – |
+| watch: rebuild, own time | 81 | 0.28× | **0.17×** | 0.21× | 1.1× | 0.54× | 1.4× | 16× | 0.47× |
+| watch: rebuild, edit → output | 81 (2.5×) | 0.31× | **0.21×** | 0.31× | 1.2× | 0.59× | 1.4× | 16× | 0.76× |
 
 ### large (10,000 modules)
 
@@ -153,31 +153,36 @@ behind every cell are in `results.md`.
 ## Ours against Turbopack
 
 Our time as a multiple of Turbopack's: below 1× ours is faster. Each cell is the faster of ours or ours-serial; † where that is ours-serial. – where Turbopack has no such mode or never shows the edit.
-On three, Turbopack drops the edited statement (the package says it has no side effects), so its
-rebuild there had less to do.
+On three, Turbopack's own time is not its rebuild (see the notes); compare edit → output there.
 
 | | zod | three | datefns | rx | manyzod | large |
 |---|---|---|---|---|---|---|
-| one-shot | 0.30× | 0.26× | 0.45× | 0.46× | 0.16× | 0.11× |
-| one-shot --minify | 0.31× | 0.22× | 0.50× | 0.37× | 0.13× | 0.07× |
-| cache: cold | 0.45× | 0.25× | 0.76× | 0.72× | 0.34× | 0.56× |
-| cache: warm, unchanged | 0.76× | 0.42× | 0.78× | 0.76× | 0.96× | 1.9× |
-| cache: warm, one edit | 0.36× | 1.1× | 0.64× | 0.55× | 0.18×† | 0.19×† |
-| watch: first build | 0.41× | 0.24×† | 0.74× | 0.68× | 0.43× | 1.2× |
-| watch: first build, warm cache | 0.56× | 0.37× | 0.64× | 0.62× | 0.27× | 0.78×† |
-| watch: rebuild, own time | 0.26×† | 3.3× | 0.48×† | 0.40×† | 0.82×† | 0.77×† |
-| watch: rebuild, edit → output | 0.20×† | – | 0.34×† | 0.26×† | 0.68×† | 0.78×† |
+| one-shot | 0.30× | 0.40× | 0.45× | 0.46× | 0.16× | 0.11× |
+| one-shot --minify | 0.31× | 0.41× | 0.50× | 0.37× | 0.13× | 0.07× |
+| cache: cold | 0.45× | 0.46× | 0.76× | 0.72× | 0.34× | 0.56× |
+| cache: warm, unchanged | 0.76× | 0.78× | 0.78× | 0.76× | 0.96× | 1.9× |
+| cache: warm, one edit | 0.36× | 0.50× | 0.64× | 0.55× | 0.18×† | 0.19×† |
+| watch: first build | 0.41× | 0.42×† | 0.74× | 0.68× | 0.43× | 1.2× |
+| watch: first build, warm cache | 0.56× | 0.56×† | 0.64× | 0.62× | 0.27× | 0.78×† |
+| watch: rebuild, own time | 0.26×† | 7.5× | 0.48×† | 0.40×† | 0.82×† | 0.77×† |
+| watch: rebuild, edit → output | 0.20×† | 0.41× | 0.34×† | 0.26×† | 0.68×† | 0.78×† |
 
 Notes on the cells:
 
-- **three**: its package.json says it has no side effects, so Turbopack, Vite, Rolldown, Rspack and
-  webpack drop the edit's statement (a `console.log` at the top of a module). Their rebuilds
-  happened but had less to do, and Turbopack's warm cache run after the edit did too. Ours and
-  esbuild keep the statement. Turbopack dev never serves a chunk with the edit, so its edit → output
-  cell is empty.
-- **Bun**: on Linux, `bun build --watch` never rebuilds after an edit to a file under `node_modules`
-  (on macOS it does), so its rebuild cells are empty except on the large app, whose edit is to its own
-  file.
+- **three**: the edit is inside a function the app calls, which every bundler must keep. The first
+  run put it at the top of `three.module.js`, the middle of three's sources; but the app uses that
+  module only for what it passes on from `three.core.js`, and Turbopack, webpack, Rspack, Rolldown
+  and Vite skip such a module of a package that says it has no side effects, so the edit never
+  reached their output, while esbuild and ours keep the module and had more to do. That run is in
+  `results.json`; three's cells here are from `results-three.json` (every tool, the new edit).
+- **Turbopack's own time** is what its `--log-detail` event says the update took. Turbopack dev does
+  the work for a chunk when it is asked for, after that event: on three the event says 7.6 ms and
+  the edit reaches what it serves 149 ms after it was written. Its edit → output cell is the one to
+  compare.
+- **Bun**: on Linux its watcher watches a file under `node_modules` by itself, not its directory, and
+  misses a file replaced by a rename, as every other tool's edits are written (whole, then moved
+  into place, so no watcher reads half of one). Bun's edits are written in place, as an editor that
+  saves in place writes them (`results-bun.json`). The first run left its rebuild cells empty.
 
 ## What it says
 
@@ -194,15 +199,16 @@ than Rspack's on three (124 ms to 121) and on the two big apps (large: 2.07 s to
 
 **Watching.** A watcher's first build from a warm cache is fastest for ours on every app (large: 161
 ms; Turbopack 205). With the serial plan ours has the fastest rebuild after one edit on every app
-but three, where Turbopack drops the edited statement: zod 3.1 ms (Turbopack 12), datefns 3.8
-(8.0), rx 3.1 (7.8), twelve copies of zod 13.9 (17), and 10,000 modules 72 ms (Turbopack 94,
-Rolldown 168, Bun 186). From the edit's write until the output has it, the large app takes 84 ms (107). A
+but three: zod 3.1 ms (Turbopack 12, Bun 8.0), datefns 3.8 (8.0, 8.0), rx 3.1 (7.8, 5.0), twelve
+copies of zod 13.9 (17, 38), and 10,000 modules 72 ms (Turbopack 94, Rolldown 168, Bun 186). On
+three, whose edit is to a 1.5 MB module, ours takes 57 ms to Bun's 27, Rolldown's 41, Rspack's 46
+and esbuild's 50, and reaches the output in 61 ms to Turbopack's 149. From the edit's write until the output has it, the large app takes 84 ms (107). A
 watcher's first build without a cache is still slow on the large app: 1.9 s (parallel) to
 Turbopack's 1.56 s, for the 305,193 answers it records.
 
 **The parallel plan makes rebuilds worse.** It helps one-shots, but a rebuild under
 `--pipeline=full` takes 1.7–2.2× the serial plan's time, its idle workers spinning; only on three,
-whose edit reparses one 659 KB module, is it a little faster (22.5 ms to 24.2).
+whose edit reparses one 1.5 MB module, is it a little faster (57 ms to 61).
 
 **Edit → output** is what a user waits for. esbuild's watch mode polls, so it adds about 100 ms to
 its rebuild (zod: 17 ms to rebuild, 121 ms until the file is written). Turbopack dev adds 6–13 ms
@@ -239,8 +245,9 @@ and in reading the cache. What was fixed (hl d4f5f9b and 73162f7, high-level-lan
 
 Still slower than Turbopack: the large app's warm, unchanged run (188 ms to 99), whose cache is a
 70 MB graph decoded eagerly (33 MB of it node texts, each file's path repeated in some 30 of them),
-and the large app's first watched build (1.9 s to 1.56 s). Three's rebuild only looks slower: the
-others there drop the edited statement.
+and the large app's first watched build (1.9 s to 1.56 s). On three, a rebuild after an edit to its
+1.5 MB `three.core.js` is slower than Bun's, Rolldown's, Rspack's and esbuild's (57 ms to 27–50),
+though not than Turbopack's (149 ms until the edit is served).
 
 ## How each tool is measured
 
