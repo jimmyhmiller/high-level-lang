@@ -7,10 +7,11 @@
 #   exports      the entry exports a new name each time (ES module output), so linking's facts
 #                change and its database is brought up to date from the last one (`update by`)
 #   hot updates  the statements edits with --hmr: each build's development state, kept for the next
-# After build WARM and after the last, it reads what the watcher's regions hold (HL_REGION_TRACE:
-# regions alive, and their bytes), and its memory over the five builds to each, the middle reading. The regions must hold no more than
-# they did after build WARM, give or take 2%; the process's memory (its footprint on macOS, its
-# resident set elsewhere) may grow by at most 3% or 4 MB.
+# Over the five builds to WARM and over the last five, it reads what the watcher's regions hold
+# (HL_REGION_TRACE: regions alive, and their bytes), the most of each five, and its memory, the
+# middle reading of each five. The regions must hold no more than they did by build WARM, give or
+# take 2%; the process's memory (its footprint on macOS, its resident set elsewhere) may grow by at
+# most 3% or 4 MB.
 #   usage: memory-check.py ESB [APP...] [--edits=N] [--warm=N] [--case=statements|exports|hot-updates]   (APP: zod, rx, datefns, three, …, manyzod: twelve zods)
 import json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -119,7 +120,11 @@ def session(entry, rel, change, flags):
     early = [v for b, v in seen.items() if WARM - 4 <= b <= WARM and v is not None]
     late = [v for b, v in seen.items() if b > EDITS - 4 and v is not None]
     middle = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
-    return held[WARM], held[EDITS + 1], middle(early), middle(late)
+    # What the regions held: the most over the five builds to WARM and over the last five. A
+    # watcher's regions may hold one of two amounts from one build to the next (a development
+    # state kept, or not yet let go); a leak raises them all.
+    most = lambda lo, hi: max((v for b, v in held.items() if lo <= b <= hi), key=lambda v: v[0])
+    return most(WARM - 4, WARM), most(EDITS - 3, EDITS + 1), middle(early), middle(late)
 
 def check(ok, what):
     global failures
