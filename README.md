@@ -1250,20 +1250,27 @@ ms; an edit that declares a new name, about 33 → 5 ms (on macOS). What a rebui
 every module is a short pass: each module's block, facts and names found unchanged.
 
 Rebuilds after one edit, on Linux (`tools/bench.py`, median of 7; ours 2026-11-30 at 99e2b3a with
-hl 73162f7, the others 2026-11-29; `benchmarks/head-to-head/` has every way a build runs, for eight
-bundlers). The edit adds a statement to a module the app imports. Ours is the default serial plan,
-which rebuilds 1.7–2.2× faster than `--pipeline=full`; the one-shot column is `--pipeline=full`:
+hl 73162f7, three and Bun 2026-11-30, the others 2026-11-29; `benchmarks/head-to-head/` has every
+way a build runs, for eight bundlers). The edit adds a statement to a module the app imports (on
+three, inside `Vector3.applyMatrix4`, which the app calls, so no bundler can leave it out). Each
+cell is the time from the edit's write until the output has it, measured from outside the same way
+for every tool: Turbopack dev's own figure leaves out work it does when its chunk is asked for, and
+esbuild's watch mode polls. Ours is the default serial plan, which rebuilds 1.5–2.1× faster than
+`--pipeline=full`; the one-shot column is `--pipeline=full`:
 
-| App | Rebuild (`--watch`) | esbuild `context().rebuild()` | Turbopack dev | Rolldown `watch()` | One-shot, ours / esbuild |
-|---|---|---|---|---|---|
-| zod (96 modules) | 3.1 ms | 16.6 ms | 12.0 ms | 10.0 ms | 45 ms / 30 ms |
-| date-fns | 3.8 ms | 16.7 ms | 8.0 ms | 9.0 ms | 38 ms / 32 ms |
-| rx (225 modules) | 3.1 ms | 11.3 ms | 7.8 ms | 8.0 ms | 39 ms / 29 ms |
-| three | 24.2 ms | 92.2 ms | 6.7 ms (drops the edit: the package says it has no side effects) | 40.0 ms (drops it too) | 104 ms / 102 ms |
-| 12 copies of zod | 13.9 ms | 81.0 ms | 17.0 ms | 44.0 ms | 149 ms / 115 ms |
-| 10,000 modules | 72 ms | 301 ms | 94 ms | 168 ms | 401 ms / 333 ms |
+| App | Ours (`--watch`) | esbuild `--watch` | Turbopack dev | Rolldown `watch()` | Bun `--watch` | One-shot, ours / esbuild |
+|---|---|---|---|---|---|---|
+| zod (96 modules) | 3.8 ms | 120.5 ms | 18.9 ms | 14.0 ms | 13.8 ms | 45 ms / 30 ms |
+| date-fns | 4.9 ms | 21.5 ms | 14.3 ms | 12.5 ms | 17.0 ms | 38 ms / 32 ms |
+| rx (225 modules) | 3.7 ms | 116.1 ms | 14.3 ms | 11.8 ms | 14.0 ms | 39 ms / 29 ms |
+| three | 63.5 ms | 163.1 ms | 148.8 ms | 47.6 ms | 35.7 ms | 101 ms / 69 ms |
+| 12 copies of zod | 17.2 ms | 200.9 ms | 25.3 ms | 47.6 ms | 61.3 ms | 149 ms / 115 ms |
+| 10,000 modules | 83.8 ms | 421.0 ms | 107.4 ms | 173.1 ms | 218.8 ms | 401 ms / 333 ms |
 
-On 10,000 modules a rebuild was 362 ms the day before. Only 23 answers were made again; the rest
+On three the edit is to a 1.5 MB module, read and analysed again whole: Bun, Rolldown and Rspack
+(52 ms) are faster there.
+
+On 10,000 modules a rebuild was 372 ms (edit to output) the day before. Only 23 answers were made again; the rest
 was finding out that the others were current: each read of a dirty answer asked through its memo
 (now settled by its revision when the engine knows it current), each worker's table of answers
 emptied at every revision (now kept by node and revision), the module graph holding every file's

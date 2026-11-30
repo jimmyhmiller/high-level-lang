@@ -439,13 +439,13 @@ def tp_dev_first(tp, root, entry, flags):
     return {"wall": wall, "instr": instr, "peak": peak}
 
 def tp_dev_edits(tp, root, entry, module, original, count):
-    """One dev server, `count` edits: dev's own time for each update (its event line), and from the
-    edit's write until the chunk it serves has the edit (None when it never does: a package that says
-    it has no side effects lets Turbopack drop a statement made only for its effect)."""
+    """One dev server, `count` edits: for each, the time from the edit's write until the chunk it
+    serves has the edit (none when it never does: a package that says it has no side effects lets
+    Turbopack skip a module the edit is in), with what dev's event line said the update took."""
     w, port = tp_dev(tp, root, entry, [], measured=False)
     try:
         tp_ready(port, time.time() + 300)
-        own, e2e, where = [], [], None
+        e2e, where = [], None
         for i in range(count):
             time.sleep(0.5)
             marker = edit(root, module, original)
@@ -461,12 +461,13 @@ def tp_dev_edits(tp, root, entry, module, original, count):
                         if hit: where, seen = hit[0], time.perf_counter()
                 except Exception:
                     pass
-            if seen is not None: e2e.append({"ms": (seen - t0) * 1000})
             got = w.wait(TP_EVENT, after=t0, timeout=10)
             if got is None: raise RuntimeError(f"turbopack dev said nothing of edit {i + 1}:\n" + w.said())
             v, unit = float(got[1].group(1)), got[1].group(2)
-            own.append({"ms": v * 1000 if unit == "s" else v})
-        return own, e2e
+            # What its event says, kept beside the measurement and never shown as the rebuild's time
+            # (see `bench_turbopack`).
+            if seen is not None: e2e.append({"ms": (seen - t0) * 1000, "event": v * 1000 if unit == "s" else v})
+        return e2e
     finally:
         w.stop()
 
@@ -498,9 +499,10 @@ def bench_turbopack(r, name, tp, extra, root, entry, module, original):
     dev_cached = ["--persistent-caching", "--cache-dir", TP_DEV_CACHE]
     tp_dev_first(tp, root, entry, dev_cached)  # the cache up to date with the files
     r["watch: first build, warm cache"][name] = [tp_dev_first(tp, root, entry, dev_cached) for _ in range(runs)]
-    own, e2e = tp_dev_edits(tp, root, entry, module, original, runs)
-    r["watch: rebuild, own time"][name] = own
-    r["watch: rebuild, edit → output"][name] = e2e
+    # No own time: what Turbopack dev's event says an update took leaves out the work it does for a
+    # chunk when the chunk is asked for, after the event (three: 7.6 ms said, 149 ms until the edit
+    # is served). Its rebuild is the edit → output measurement, taken as every tool's is.
+    r["watch: rebuild, edit → output"][name] = tp_dev_edits(tp, root, entry, module, original, runs)
     missing = sum(1 for s in warm_edit if s.get("missing"))
     notes = []
     if missing: notes.append(f"{missing} of {runs} warm-cache builds left the edit out")
@@ -670,6 +672,11 @@ for app in apps:
         lines.append(f"| {s} | " + " | ".join(cell(results[app][s].get(n, [])) for n, _, _, _ in tools) + " |")
     odd = [f"- {n}: {notes[app][n]}" for n, _, _, _ in tools if notes[app].get(n, "done") != "done"]
     if odd: lines += [""] + odd
+# Runs saved before Turbopack's event was left out have it as an own time: not shown.
+for _app in results:
+    for _n, _k, _, _ in tools:
+        if _k == "turbopack": results[_app].get("watch: rebuild, own time", {}).pop(_n, None)
+
 def headline(samples):
     """The one number a summary shows: wall time for a fresh process or a watcher's first build
     (from its start), the rebuild's ms otherwise."""
@@ -739,6 +746,7 @@ if tp_tool and ours_tools:
                 f"– where {tp_tool} has no such mode or never shows the edit.", "",
                 "| | " + " | ".join(apps) + " |", "|---" * (len(apps) + 1) + "|"]
     for s in SCENARIOS:
+        if all(not results[app][s].get(tp_tool) for app in apps): continue
         row = []
         for app in apps:
             tp = headline(results[app][s].get(tp_tool, []))

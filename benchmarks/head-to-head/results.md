@@ -1,4 +1,4 @@
-# Build times: ours 2026-11-30 05:03, three and Bun 2026-11-30 06:12, the others 2026-11-29 17:48
+# Build times: ours 2026-11-30 05:03, three (every tool) and Bun 2026-11-30 06:12, the others 2026-11-29 17:48
 
 Median of 7 runs; least–most in brackets. G: instructions retired, all threads. MB: peak memory. Load average at the end: 3.03 6.14 6.04; large: 7.04 6.51 6.51; ours-serial: 2.03 3.29 5.02; 3.19 5.50 5.19; 1.56 0.82 0.33; 1.09 0.82 0.36.
 
@@ -27,7 +27,7 @@ Each tool's median time as a multiple of esbuild's (lower is faster); the first 
 | cache: warm, one edit | 30 | **1.3×** | 1.7× | 3.6× | – | – | 3.3× | 13× | – |
 | watch: first build | 69 | 0.83× | 1.4× | 2.0× | 2.0× | 1.1× | 1.4× | 6.3× | **0.37×** |
 | watch: first build, warm cache | 69 | **0.38×** | 0.46× | 0.69× | – | – | 1.5× | 4.1× | – |
-| watch: rebuild, own time | 17 | 0.34× | **0.19×** | 0.72× | 1.2× | 0.60× | 1.3× | 6.1× | 0.48× |
+| watch: rebuild, own time | 17 | 0.34× | **0.19×** | – | 1.2× | 0.60× | 1.3× | 6.1× | 0.48× |
 | watch: rebuild, edit → output | 17 (7.3×) | 0.38× | **0.23×** | 1.1× | 1.5× | 0.84× | 1.6× | 6.3× | 0.83× |
 
 ### three
@@ -41,7 +41,7 @@ Each tool's median time as a multiple of esbuild's (lower is faster); the first 
 | cache: warm, one edit | 69 | **1.4×** | 1.6× | 2.9× | – | – | 2.1× | 6.9× | – |
 | watch: first build | 102 | 1.3× | 1.1× | 2.5× | 1.7× | 0.94× | 1.1× | 4.5× | **0.45×** |
 | watch: first build, warm cache | 102 | 0.30× | **0.30×** | 0.53× | – | – | 0.88× | 2.5× | – |
-| watch: rebuild, own time | 50 | 1.1× | 1.2× | **0.15×** | 1.2× | 0.82× | 0.92× | 2.2× | 0.54× |
+| watch: rebuild, own time | 50 | 1.1× | 1.2× | – | 1.2× | 0.82× | 0.92× | 2.2× | **0.54×** |
 | watch: rebuild, edit → output | 50 (3.3×) | 1.2× | 1.3× | 3.0× | 1.3× | 0.95× | 1.0× | 2.3× | **0.72×** |
 
 ### datefns
@@ -55,7 +55,7 @@ Each tool's median time as a multiple of esbuild's (lower is faster); the first 
 | cache: warm, one edit | 32 | **1.4×** | 1.7× | 2.2× | – | – | 4.6× | 11× | – |
 | watch: first build | 72 | 0.96× | 1.1× | 1.3× | 2.0× | 0.99× | 1.5× | 4.9× | **0.36×** |
 | watch: first build, warm cache | 72 | **0.41×** | 0.44× | 0.64× | – | – | 1.5× | 3.8× | – |
-| watch: rebuild, own time | 17 | 0.49× | **0.23×** | 0.48× | 0.84× | 0.54× | 1.9× | 4.2× | 0.48× |
+| watch: rebuild, own time | 17 | 0.49× | **0.23×** | – | 0.84× | 0.54× | 1.9× | 4.2× | 0.48× |
 | watch: rebuild, edit → output | 17 (1.3×) | 0.53× | **0.29×** | 0.86× | 1.0× | 0.75× | 2.1× | 4.5× | 1.0× |
 
 ### rx
@@ -69,7 +69,7 @@ Each tool's median time as a multiple of esbuild's (lower is faster); the first 
 | cache: warm, one edit | 29 | **1.4×** | 1.8× | 2.6× | – | – | 3.3× | 11× | – |
 | watch: first build | 60 | 1.0× | 1.5× | 1.5× | 2.3× | 1.2× | 1.3× | 4.9× | **0.38×** |
 | watch: first build, warm cache | 60 | **0.49×** | 0.58× | 0.78× | – | – | 1.3× | 4.2× | – |
-| watch: rebuild, own time | 11 | 0.61× | **0.27×** | 0.69× | 1.1× | 0.71× | 1.2× | 3.9× | 0.44× |
+| watch: rebuild, own time | 11 | 0.61× | **0.27×** | – | 1.1× | 0.71× | 1.2× | 3.9× | 0.44× |
 | watch: rebuild, edit → output | 11 (10×) | 0.68× | **0.33×** | 1.3× | 1.4× | 1.0× | 1.4× | 4.3× | 1.2× |
 
 ### manyzod
@@ -83,7 +83,7 @@ Each tool's median time as a multiple of esbuild's (lower is faster); the first 
 | cache: warm, one edit | 115 | 1.5× | **1.4×** | 7.7× | – | – | 1.5× | 9.4× | – |
 | watch: first build | 141 | 2.4× | 4.9× | 5.6× | 1.5× | 0.83× | 1.1× | 21× | **0.48×** |
 | watch: first build, warm cache | 141 | **0.44×** | 0.47× | 1.6× | – | – | 0.97× | 8.9× | – |
-| watch: rebuild, own time | 81 | 0.28× | **0.17×** | 0.21× | 1.1× | 0.54× | 1.4× | 16× | 0.47× |
+| watch: rebuild, own time | 81 | 0.28× | **0.17×** | – | 1.1× | 0.54× | 1.4× | 16× | 0.47× |
 | watch: rebuild, edit → output | 81 (2.5×) | 0.31× | **0.21×** | 0.31× | 1.2× | 0.59× | 1.4× | 16× | 0.76× |
 
 ### large
@@ -97,7 +97,7 @@ Each tool's median time as a multiple of esbuild's (lower is faster); the first 
 | cache: warm, one edit | 333 | 2.0× | 1.7× | 8.8× | – | – | **1.2×** | 10× | – |
 | watch: first build | 360 | 5.3× | 6.2× | 4.3× | 1.2× | 0.98× | 1.4× | 8.7× | **0.60×** |
 | watch: first build, warm cache | 360 | 0.46× | **0.45×** | 0.57× | – | – | 0.97× | 5.7× | – |
-| watch: rebuild, own time | 301 | 0.53× | **0.24×** | 0.31× | 0.80× | 0.56× | 2.0× | 7.3× | 0.62× |
+| watch: rebuild, own time | 301 | 0.53× | **0.24×** | – | 0.80× | 0.56× | 2.0× | 7.3× | 0.62× |
 | watch: rebuild, edit → output | 301 (1.4×) | 0.56× | **0.28×** | 0.36× | 0.82× | 0.57× | 2.0× | 7.3× | 0.73× |
 
 ## Ours against turbopack
@@ -113,7 +113,6 @@ Our time as a multiple of turbopack's: below 1× ours is faster. Each cell is th
 | cache: warm, one edit | 0.36× | 0.50× | 0.64× | 0.55× | 0.18×† | 0.19×† |
 | watch: first build | 0.41× | 0.42×† | 0.74× | 0.68× | 0.43× | 1.2× |
 | watch: first build, warm cache | 0.56× | 0.56×† | 0.64× | 0.62× | 0.27× | 0.78×† |
-| watch: rebuild, own time | 0.26×† | 7.5× | 0.48×† | 0.40×† | 0.82×† | 0.77×† |
 | watch: rebuild, edit → output | 0.20×† | 0.41× | 0.34×† | 0.26×† | 0.68×† | 0.78×† |
 
 
