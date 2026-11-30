@@ -15,7 +15,10 @@ Every parser is timed the same way, one parser per fresh process:
   best.
 - **Corpora:** every file read and its goal settled first (a module, else a script; ours, as the bundler
   parses: a script, else with top-level `await`), then one timed parse of each file, the tree let go after
-  the clock stops. The best of three such processes.
+  the clock stops.
+- **Passes:** all of the above three times over, every parser once per file and corpus in each pass, so
+  load from elsewhere on the shared machine falls on every parser alike; each parser's best pass is kept.
+  (Run one after another instead, two runs of the same build differed by up to 40% for one parser.)
 - **Memory:** peak resident memory parsing typescript.js once (the goal settled, then one parse).
 
 Everything is on one thread, except that `esbuild (Go)` lets Go's garbage collector use the other cores.
@@ -31,30 +34,37 @@ Run `npm ci` here, build `out/bin-o3/jsparse` (`tools/build-tools.sh -O3`, or ju
 
 ## Results (2026-11-30, `results.json`)
 
-Linux, AMD Ryzen AI Max+ 395. Throughput in MB/s, from the best time of each file, summed:
+Linux, AMD Ryzen AI Max+ 395, this repository at `99e1c8d`. Throughput in MB/s, from the best time of
+each file, summed:
 
 | Parser | big JS (8 files, 18 MB) | big TS (5 files, 6 MB) | node_modules JS (14,631 files, 188 MB) | VS Code TS (11,930 files, 196 MB) | peak memory, typescript.js |
 |---|---|---|---|---|---|
-| Oxc (Rust) | 323.2 | 445.7 | 366.3 | 387.3 | 77 MB |
-| **ours** | 262.2 | 287.6 | 189.8 | 192.8 | 248 MB |
-| SWC (Rust) | 117.7 | 156.1 | 100.3 | 138.5 | 154 MB |
-| ours, parse + early errors | 97.1 | 128.1 |  |  |  |
-| Oxc, raw transfer (JS API) | 97.0 | 114.6 | 84.2 | 83.5 | 361 MB |
-| meriyah | 90.0 |  | 67.9 |  | 246 MB |
-| esbuild (Go) | 54.1 | 60.3 | 57.0 | 58.1 | 136 MB |
-| esbuild (Go, one thread) | 50.2 | 67.4 | 55.8 | 56.1 |  |
-| acorn | 32.6 |  | 19.5 |  | 263 MB |
-| Babel | 30.5 | 30.0 | 21.0 | 31.1 | 486 MB |
-| esbuild transform (JS API, parses and prints) | 29.7 | 31.3 | 12.0 | 13.5 | 164 MB |
-| TypeScript | 27.7 | 32.0 | 22.7 | 29.4 | 388 MB |
-| Oxc, JSON (JS API) | 25.2 | 24.3 | 18.9 | 13.4 | 900 MB |
-| SWC (JS API) | 11.9 | 14.9 | 9.6 | 13.1 | 976 MB |
+| Oxc (Rust) | 444.6 | 472.1 | 363.8 | 391.9 | 77 MB |
+| **ours** | 271.5 | 290.5 | 183.8 | 192.5 | 248 MB |
+| SWC (Rust) | 125.6 | 165.1 | 102.8 | 140.0 | 154 MB |
+| meriyah | 106.1 |  | 68.9 |  | 245 MB |
+| ours, parse + early errors | 100.1 | 140.3 |  |  |  |
+| Oxc, raw transfer (JS API) | 99.9 | 130.9 | 84.9 | 85.8 | 363 MB |
+| esbuild (Go) | 56.4 | 66.9 | 47.2 | 68.5 | 138 MB |
+| esbuild (Go, one thread) | 53.6 | 70.8 | 56.2 | 64.8 |  |
+| acorn | 33.9 |  | 27.1 |  | 262 MB |
+| Babel | 31.8 | 31.8 | 26.2 | 31.7 | 487 MB |
+| esbuild transform (JS API, parses and prints) | 30.8 | 34.8 | 13.3 | 16.8 | 164 MB |
+| TypeScript | 28.7 | 32.3 | 23.0 | 29.6 | 381 MB |
+| Oxc, JSON (JS API) | 25.5 | 24.2 | 18.6 | 16.9 | 901 MB |
+| SWC (JS API) | 12.4 | 14.9 | 9.7 | 13.2 | 1,217 MB |
 
-typescript.js (9.1 MB), best parse: Oxc (Rust) 34 ms; ours 36 ms; SWC (Rust) 85 ms; Oxc, raw transfer (JS API) 104 ms; ours, parse + early errors 106 ms; meriyah 113 ms; esbuild (Go) 173 ms; esbuild (Go, one thread) 197 ms; acorn 289 ms; esbuild transform (JS API, parses and prints) 289 ms; Babel 316 ms; TypeScript 326 ms; Oxc, JSON (JS API) 378 ms; SWC (JS API) 815 ms.
+typescript.js (9.1 MB), best parse: Oxc (Rust) 20 ms; ours 34 ms; SWC (Rust) 79 ms; meriyah 91 ms; Oxc, raw transfer (JS API) 101 ms; ours, parse + early errors 102 ms; esbuild (Go) 166 ms; esbuild (Go, one thread) 188 ms; acorn 276 ms; esbuild transform (JS API, parses and prints) 291 ms; Babel 299 ms; TypeScript 312 ms; Oxc, JSON (JS API) 374 ms; SWC (JS API) 768 ms.
+
+Oxc parses 1.6 times as fast as ours on the big files and 2.0 times on the corpora. Ours is 1.4 (VS
+Code) to 2.2 (big JS) times as fast as SWC's parser, 2.8 to 4.8 times esbuild's, and faster than every
+parser that runs in JavaScript. Checking early errors after the parse takes another 1.1 (big TS) to 1.7
+(big JS) times the parse; on typescript.js, 34 ms to parse and 68 more to check.
 
 Files no parser read are left out of its corpus figure: two `@webassemblyjs` sources written in Flow,
-which every parser but TypeScript refuses (Oxc refuses four more), and in VS Code one file that uses
-`using` declarations, which our grammar does not have yet.
+which every parser but TypeScript refuses (Oxc refuses four more). The first run of this benchmark found
+one VS Code file ours refused, for its `using` declarations, which the grammar did not have; it has
+them now (`99e1c8d`).
 
 ## Earlier
 

@@ -6,13 +6,15 @@ TypeScript, SWC, Oxc and esbuild through their JavaScript APIs. Every parser is 
     median of ROUNDS timed ones;
   - each corpus, every parser in a fresh process: every file read and its goal settled (a module,
     else a script; ours: a script, else with top-level `await`, as the bundler parses), then one timed
-    parse of each file; the best of CORPUS_RUNS such processes;
+    parse of each file;
+  - all of it PASSES times, every parser once per file and corpus in each pass, so load from
+    elsewhere on the machine falls on every parser alike: each parser's best pass is kept;
   - peak memory parsing typescript.js once.
 
 A tree is let go after its clock stops (Node's collector runs when it runs). Ours is also timed
 parsing then checking early errors on the big files. esbuild's parser visits as it parses: it binds
 scopes and folds constants, as a build does. Results go to out/results.json and out/results.md.
-  usage: run.py [--ours BIN] [--vscode DIR] [--rounds N] [--corpus-runs N] [--render]
+  usage: run.py [--ours BIN] [--vscode DIR] [--rounds N] [--passes N] [--render]
 Needs: a jsparse built -O3, `npm ci` here, cargo, go."""
 import argparse, json, os, platform, re, shutil, subprocess, sys, tempfile, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,7 +36,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--ours', default=ROOT + '/out/bin-o3/jsparse')
 ap.add_argument('--vscode', help='a VS Code checkout: its four biggest sources, and all of them as a corpus')
 ap.add_argument('--rounds', type=int, default=15)
-ap.add_argument('--corpus-runs', type=int, default=3)
+ap.add_argument('--passes', type=int, default=3)
 ap.add_argument('--render', action='store_true', help='only write out/results.md from out/results.json')
 args = ap.parse_args()
 os.makedirs(OUT, exist_ok=True)
@@ -164,39 +166,42 @@ def versions():
     v['machine'] = f'{platform.system()} {platform.machine()}, {cpu}'
     return v
 
-results = {'versions': versions(), 'files': {}, 'corpus': {}, 'memory': {}}
+results = {'versions': versions(), 'files': {}, 'corpus': {}, 'memory': {}, 'load': []}
 print(results['versions'], flush=True)
 
-# ---------------------------------------------------------------- big files
-for f in files:
-    lst = one(f)
-    row = {}
-    for name, run in runners.items():
-        if f.endswith('.ts') and name.split()[-1] in JS_ONLY: continue
-        m = re.search(r'^BENCH \S+ (\d+) (\d+) (\d+)(?: (\d+) (\d+))?$', run(lst, args.rounds, 3), re.M)
-        if not m: row[name] = None; continue
-        size, best, med = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        row[name] = {'bytes': size, 'best_us': best, 'median_us': med}
-        if name == 'ours':
-            row['ours (parse + early errors)'] = {'bytes': size, 'best_us': best + int(m.group(4)), 'median_us': med + int(m.group(5))}
-    os.unlink(lst)
-    results['files'][f] = row
-    print(os.path.basename(f), {k: (v or {}).get('best_us') for k, v in row.items()}, flush=True)
+def keep(row, name, r, key):
+    """A parser's result kept from its best pass so far; None once it has failed."""
+    if name in row and row[name] is None: return
+    if r is None or name not in row or r[key] < row[name][key]: row[name] = r
 
-# ---------------------------------------------------------------- corpora: the best of a few timed passes
-for corpus, lst in corpora:
-    row = {}
-    for name, run in runners.items():
-        if corpus == 'VS Code TS' and name.split()[-1] in JS_ONLY: continue
-        best = None
-        for _ in range(args.corpus_runs):
+def load(): return os.getloadavg()[0] if hasattr(os, 'getloadavg') else None
+
+for p in range(args.passes):
+    results['load'].append(load())
+    print(f'pass {p + 1} of {args.passes}, load {results["load"][-1]:.1f}', flush=True)
+    # ------------------------------------------------------------ big files
+    for f in files:
+        lst = one(f)
+        row = results['files'].setdefault(f, {})
+        for name, run in runners.items():
+            if f.endswith('.ts') and name.split()[-1] in JS_ONLY: continue
+            m = re.search(r'^BENCH \S+ (\d+) (\d+) (\d+)(?: (\d+) (\d+))?$', run(lst, args.rounds, 3), re.M)
+            if not m: keep(row, name, None, 'best_us'); continue
+            size, best, med = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            keep(row, name, {'bytes': size, 'best_us': best, 'median_us': med}, 'best_us')
+            if name == 'ours':
+                keep(row, 'ours (parse + early errors)', {'bytes': size, 'best_us': best + int(m.group(4)), 'median_us': med + int(m.group(5))}, 'best_us')
+        os.unlink(lst)
+        print(' ', os.path.basename(f), {k: (v or {}).get('best_us') for k, v in row.items()}, flush=True)
+    # ------------------------------------------------------------ corpora: one timed pass each
+    for corpus, lst in corpora:
+        row = results['corpus'].setdefault(corpus, {})
+        for name, run in runners.items():
+            if corpus == 'VS Code TS' and name.split()[-1] in JS_ONLY: continue
             m = re.search(r'CORPUS \S+ files (\d+) failed (\d+) bytes (\d+) us (\d+)', run(lst, 1, 0))
-            if not m: best = None; break
-            r = {'files': int(m.group(1)) - int(m.group(2)), 'failed': int(m.group(2)), 'bytes': int(m.group(3)), 'us': int(m.group(4))}
-            if best is None or r['us'] < best['us']: best = r
-        row[name] = best
-    results['corpus'][corpus] = row
-    print(corpus, {k: v and (round(v['bytes'] / v['us'], 1), v['failed']) for k, v in row.items()}, flush=True)
+            keep(row, name, m and {'files': int(m.group(1)) - int(m.group(2)), 'failed': int(m.group(2)),
+                                   'bytes': int(m.group(3)), 'us': int(m.group(4))}, 'us')
+        print(' ', corpus, {k: v and (round(v['bytes'] / v['us'], 1), v['failed']) for k, v in row.items()}, flush=True)
 
 # ---------------------------------------------------------------- peak memory, typescript.js once
 def rss(cmd, env=None):
