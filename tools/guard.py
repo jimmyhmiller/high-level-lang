@@ -34,7 +34,9 @@ def run(cmd, limit_mb, limit_s, quiet=False, **kw):
         if peak > limit_mb: reason = f"memory: {peak:.0f} MB over the {limit_mb} MB cap"
         elif time.time() - start > limit_s: reason = f"time: over {limit_s} s"
         if reason:
-            os.killpg(p.pid, signal.SIGKILL)
+            # The group may be gone already (the command ended as the cap was found).
+            try: os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError): pass
             break
         time.sleep(interval)
         interval = min(interval * 1.5, 0.2)

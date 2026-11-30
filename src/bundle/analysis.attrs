@@ -636,6 +636,7 @@ fn none-wrapped() -> {Int:Bool} = {}
 
 # A name an import statement binds: its symbol, the module it is from, and its name there.
 # `importer`: the module the import is in; `at`: where in it the name it imports is written.
+# `at`: where it is written, which linking keeps none of (see `unplaced`).
 record Bound { symbol: Int, target: Int, name: Text, namespace: Bool, importer: Int, at: Int }
 
 # Of the module `here` and its `body`.
@@ -852,7 +853,7 @@ fn module-link(id: Int) -> ModuleLink = with here = m.modules[id], body = m.body
 }
 
 fn module-link-of(id: Int, aliases: [AliasOf], objects: [Int]) -> ModuleLink = {
-  ModuleLink(loads: [loads-of(here, n)... for n in on-demand-calls(id)], bindings: import-bindings(here),
+  ModuleLink(loads: [loads-of(here, n)... for n in on-demand-calls(id)], bindings: [unplaced(b) for b in import-bindings(here)],
              reexports: [r for s in linked-statements(here) for r in statement-reexports(here, s)],
              made: [x for s in linked-statements(here) for x in statement-made(here, s)],
              dynamic: any s in linked-statements(here): dynamic-star?(here, s),
@@ -862,6 +863,26 @@ fn module-link-of(id: Int, aliases: [AliasOf], objects: [Int]) -> ModuleLink = {
              forwarding: linking.splitting and (all s in body.tree.body.kids: ev.inert-stmt(s)),
              imports: [target for s in body.tree.body.kids if linking.splitting for r in m.statement-request(s) for target in m.request-target(here, r) distinct target],
              aliases: aliases, objects: objects-of(objects))
+}
+
+# A binding as linking keeps it: with no place in the text, so an edit that only moves the text along
+# changes no module's link and no fact; an error finds the place again (`import-place`).
+fn unplaced(b: Bound) -> Bound = b with { at: -1 }
+
+# Where module `mo`'s import binding of `symbol` is written, found again from its body.
+fn import-place(mo: Int, symbol: Int) -> Int = with here = m.modules[mo], body = m.body-of(mo) {
+  (first b in import-bindings(here) if b.symbol == symbol: b.at) ?? (panic "{} has no import binding {}", m.modules[mo].path, symbol)
+}
+
+# Where module `mo`'s `export … from` that passes on `name` is written.
+fn reexport-place(mo: Int, name: Int) -> Int =
+  (first spec in [spec for s in m.body-of(mo).tree.body.kids for spec in export-from-specs(s)]
+     if export-spec-names(spec) == name-of(m.names, name): spec.local.lo % 4294967296)
+  ?? (panic "{} passes on no {}", m.modules[mo].path, name-of(m.names, name))
+
+fn export-from-specs(s: Node) -> [Node] = match s {
+  ExportFrom(List(specs...), _, _) => specs
+  _ => []
 }
 
 fn linked-of(links: [ModuleLink], first: Int) -> Linked =
@@ -1013,7 +1034,7 @@ fn chunk-root(r: Int) -> [link.Fact] = [link.fact-entry(r), link.fact-chunk-root
 fn binding-facts(b: Bound) -> [link.Fact] = match opaque?(m.modules[b.target]), b.namespace {
   true, _ => []
   false, true => [link.fact-ns-import(b.symbol, b.target)]
-  false, false => [link.fact-import-of(b.symbol, b.target, m.name-id(b.name)), link.fact-import-at(b.symbol, b.importer, b.at)]
+  false, false => [link.fact-import-of(b.symbol, b.target, m.name-id(b.name)), link.fact-import-in(b.symbol, b.importer)]
 }
 
 fn facts-of(id: Int, summaries: [Summary], start: Int) -> [link.Fact] = module-facts(m.modules[id], summaries, start)
@@ -1239,8 +1260,7 @@ fn export-from-facts(mo: m.Module, part: Int, t: Int, specs: [Node], s: Node) ->
   true, _ => held-by(mo, s, part, t, reexport-import(mo, part, t)) ++ [reexported(mo, part, export-spec-names(spec))... for spec in specs]
   _, true => [link.fact-effect(part)] ++ [kept-reexported(mo, part, export-spec-names(spec))... for spec in specs]
   _, _ => [fact for spec in specs for name in [m.name-id(export-spec-names(spec))]
-            for fact in [link.fact-reexport(mo.id, name, t, m.name-id(m.module-name(spec.local))),
-                         link.fact-reexport-at(mo.id, name, spec.local.lo % 4294967296)]]
+            for fact in [link.fact-reexport(mo.id, name, t, m.name-id(m.module-name(spec.local)))]]
 }
 
 # ---------------------------------------------------------------- linking
@@ -1251,8 +1271,8 @@ fn link(symbols: Int) -> Linked = linked-of([module-link(id) for id in m.order],
 
 # The modules' own tables joined, and the symbols linking makes after them: a table that shares each
 # module's block and copies none, so what it costs is how many modules there are.
-fn linked-table(g: m.Graph) -> sym.Table =
-  sym.joined-from(g.blocks, g.scopes, g.symbols, linked.made-ids, [x.scope for x in linked.made], [x.name for x in linked.made])
+fn linked-table(g: m.Graph, blocks: [sym.Block]) -> sym.Table =
+  sym.joined-from(blocks, g.scopes, g.symbols, linked.made-ids, [x.scope for x in linked.made], [x.name for x in linked.made])
 
 # Every module's facts, once linking has worked out what it does, and what the rules derive from them.
 fn solved-facts() -> link.Db = match [summaries-of(id) for id in m.order] { _ => checked(link.solved-blocks(fact-blocks())) }
@@ -1271,8 +1291,11 @@ fn forbidden-writes() -> [Text] =
 # order: where it is written, and what is missing from where.
 fn missing-exports(db: link.Db) -> [Text] =
   [e.text for e in sort e in found by e.order]
-  where found = [Missing(order: ((m.ranks[mo] ?? mo) * 4294967296) + at, text: missing-text(mo, at, d, n)) for db.missing-import(?mo, ?at, ?d, ?n)]
-                ++ [Missing(order: ((m.ranks[mo] ?? mo) * 4294967296) + at, text: missing-text(mo, at, t, n)) for db.missing-reexport(?mo, ?at, ?t, ?n)]
+  where found = [missing(mo, import-place(mo, s), d, n) for db.missing-import(?mo, ?s, ?d, ?n)]
+                ++ [missing(mo, reexport-place(mo, n), t, tn) for db.missing-reexport(?mo, ?n, ?t, ?tn)]
+
+fn missing(mo: Int, at: Int, target: Int, name: Int) -> Missing =
+  Missing(order: ((m.ranks[mo] ?? mo) * 4294967296) + at, text: missing-text(mo, at, target, name))
 
 record Missing { order: Int, text: Text }
 
