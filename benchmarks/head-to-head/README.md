@@ -147,6 +147,24 @@ behind every cell are in `results.md`.
 | watch: rebuild, own time | 301 | 2.3× | 1.2× | **0.31×** | 0.80× | 0.56× | 2.0× | 7.3× | 0.62× |
 | watch: rebuild, edit → output | 301 (1.4×) | 2.4× | 1.2× | **0.36×** | 0.82× | 0.57× | 2.0× | 7.3× | 0.73× |
 
+## Ours against Turbopack
+
+Our time as a multiple of Turbopack's: below 1× ours is faster. Each cell is the faster of ours or ours-serial; † where that is ours-serial. – where Turbopack has no such mode or never shows the edit.
+On three, Turbopack drops the edited statement (the package says it has no side effects), so its
+rebuild there had less to do.
+
+| | zod | three | datefns | rx | manyzod | large |
+|---|---|---|---|---|---|---|
+| one-shot | 0.33× | 0.27× | 0.46× | 0.42× | 0.16× | 0.10× |
+| one-shot --minify | 0.33× | 0.22× | 0.55× | 0.41× | 0.13× | 0.07× |
+| cache: cold | 0.45× | 0.26× | 0.77× | 0.74× | 0.34× | 0.55× |
+| cache: warm, unchanged | 0.96× | 0.48× | 0.89× | 0.86×† | 1.6× | 4.2×† |
+| cache: warm, one edit | 0.40× | 1.1× | 0.67× | 0.59× | 0.21× | 0.27×† |
+| watch: first build | 0.40× | 0.25×† | 0.72× | 0.68× | 0.44× | 1.5× |
+| watch: first build, warm cache | 0.66× | 0.40× | 0.71× | 0.70×† | 0.35× | 1.4×† |
+| watch: rebuild, own time | 0.33×† | 2.9×† | 1.0×† | 0.77×† | 2.0×† | 3.9×† |
+| watch: rebuild, edit → output | 0.26×† | – | 0.61×† | 0.47×† | 1.4×† | 3.5×† |
+
 Notes on the cells:
 
 - **three**: its package.json says it has no side effects, so Turbopack, Vite, Rolldown, Rspack and

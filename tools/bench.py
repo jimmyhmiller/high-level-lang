@@ -701,6 +701,28 @@ else:
             if s == BASELINE[s] and own == best and own is not None: first = f"**{first}**"
             summary.append(f"| {s} | {first} | " + " | ".join(rel(n) for n in others) + " |")
         summary.append("")
+# Ours against Turbopack: every app in one table, ours as a multiple of Turbopack's time, our
+# faster plan in each cell (marked when it is not the first esb tool named).
+ours_tools = [n for n, k, _, _ in tools if k == "esb"]
+tp_tool = next((n for n, k, _, _ in tools if k == "turbopack"), None)
+if tp_tool and ours_tools:
+    plans = " or ".join(ours_tools)
+    summary += [f"## Ours against {tp_tool}", "",
+                f"Our time as a multiple of {tp_tool}'s: below 1× ours is faster. Each cell is the faster of {plans}"
+                + (f"; † where that is {', '.join(ours_tools[1:])}" if len(ours_tools) > 1 else "") + ". "
+                f"– where {tp_tool} has no such mode or never shows the edit.", "",
+                "| | " + " | ".join(apps) + " |", "|---" * (len(apps) + 1) + "|"]
+    for s in SCENARIOS:
+        row = []
+        for app in apps:
+            tp = headline(results[app][s].get(tp_tool, []))
+            got = [(headline(results[app][s].get(n, [])), n) for n in ours_tools]
+            got = [(v, n) for v, n in got if v is not None]
+            if tp is None or not got: row.append("–"); continue
+            v, n = min(got)
+            row.append(times(v / tp) + ("†" if n != ours_tools[0] else ""))
+        summary.append(f"| {s} | " + " | ".join(row) + " |")
+    summary.append("")
 lines[4 + len(tools):4 + len(tools)] = summary
 text = "\n".join(lines) + "\n"
 print(text)
