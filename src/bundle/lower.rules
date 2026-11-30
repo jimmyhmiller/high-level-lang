@@ -515,6 +515,57 @@ fn for-await(n: Node) -> Node = match n {
   _ => panic "expected a for-of loop"
 }
 
+# ---------------------------------------------------------------- using
+
+# No year has `using`: esbuild lowers it for every one.
+fn using-decl?(s: Node) -> Bool = s is UsingDecl(...) | AwaitUsingDecl(...)
+
+# A statement list with `using` declarations, as esbuild lowers one: each value declared goes on a
+# stack as it is made, the list runs in a `try`, and its `finally` disposes what is on the stack,
+# last first, waiting for what an `await using` gives back. Directives stay in front.
+fn disposing(ss: [Node]) -> [Node] = ss[0..at] ++ [stmt`var $stack = [];`, handled]
+  where at = directive-count(ss),
+        stack = fresh-name("_"),
+        caught = fresh-name("_"),
+        error = fresh-name("_"),
+        failed = fresh-name("_"),
+        body = [on-stack(s, stack) for s in ss[at..len(ss)]],
+        finish = disposed(helper-call("__callDispose", [Ident(stack), Ident(error), Ident(failed)]), any s in ss: s is AwaitUsingDecl(...)),
+        handled = stmt`try { $$body } catch ($caught) { var $error = $caught, $failed = true; } finally { $$finish }`
+
+# The `finally`: dispose, and after an `await using` wait for it, but only if disposing gave a promise
+# (no `await` happens when the error came before the `await using` did).
+fn disposed(dispose: Node, waits: Bool) -> [Node] = match waits {
+  false => [ExprStmt(dispose)]
+  true => [stmt`var $promise = $dispose;`, ExprStmt(And(Ident(promise), Await(Ident(promise))))] where promise = fresh-name("_")
+}
+
+# A `using` declaration as a `const` whose values go on the stack as they are made.
+fn on-stack(s: Node, stack: Text) -> Node = match s {
+  UsingDecl(List(ds...)) => ConstDecl(List([stacked(d, stack, false) for d in ds]...)) with { lo: s.lo, hi: s.hi }
+  AwaitUsingDecl(List(ds...)) => ConstDecl(List([stacked(d, stack, true) for d in ds]...)) with { lo: s.lo, hi: s.hi }
+  _ => s
+}
+
+fn stacked(d: Node, stack: Text, waits: Bool) -> Node =
+  d with { kids: [d.target, helper-call("__using", [Ident(stack), d.init] ++ [True() for w in [waits] if w])] }
+
+# `for (using x of y) body` loops over a plain variable, and its body declares `x` from it first.
+fn using-loop(n: Node, t: Node, waits: Bool) -> Node =
+  ForOf(n.await, VarLeft(BindName(held)), n.right, Block(List(([bound] ++ statements-of(n.body))...))) with { lo: n.lo, hi: n.hi }
+  where held = fresh-name("_"),
+        decl = List(Declarator(t, Ident(held))),
+        bound = match waits {
+          true => AwaitUsingDecl(decl)
+          false => UsingDecl(decl)
+        }
+
+fn statements-of(body: Node) -> [Node] = match body {
+  Block(List(ss...)) => ss
+  Empty() => []
+  _ => [body]
+}
+
 # ---------------------------------------------------------------- classes
 
 fn class-needs-lowering?(body: Node) -> Bool = any m in body.members.kids:
@@ -818,7 +869,10 @@ fn class-expression(n: Node) -> Node = match n {
 # ---------------------------------------------------------------- the walk
 
 # A statement list, lowered: one statement may become several.
-fn lowered-list(xs: [Node]) -> [Node] = [lowered-item(x)... for x in xs]
+fn lowered-list(xs: [Node]) -> [Node] = match any x in xs: using-decl?(x) {
+  true => disposing(items)
+  false => items
+} where items = [lowered-item(x)... for x in xs]
 
 fn lowered-item(x: Node) -> [Node] = match x {
   ClassDecl(...) if before?(2022) => class-statements(x)
@@ -861,6 +915,8 @@ fn lowered(n: Node) -> Node = match n {
     where p = (privates[x] ?? panic "no private name {} in scope", x)
   ObjectLit(List(xs...)) if before?(2018) and (any x in xs: x is SpreadProp(_)) => object-spread(xs)
   Catch(None(), block) if before?(2019) => Catch(CatchHead(BindName(fresh-name("_"))), lowered(block)) with { lo: n.lo, hi: n.hi }
+  ForOf(_, UsingLeft(t), _, _) => lowered(using-loop(n, t, false))
+  ForOf(_, AwaitUsingLeft(t), _, _) => lowered(using-loop(n, t, true))
   ForOf(Flag(), ...) if before?(2018) => for-await(n)
   ClassExpr(...) if before?(2022) => class-expression(n)
   List(xs...) => n with { kids: lowered-list(xs) }
@@ -945,9 +1001,20 @@ fn run(program: Node, year: Int, names: [Text], minify: Bool) -> Node = match ye
   _ => with target = year, taken = {x: true for x in names}, next-temp = 0, temps = [], helpers = [] { lowered-program(program, minify) }
 }
 
+# An `await` of the top level's own: outside every function.
+everywhere fn top-level-await?(n: Node) -> Bool = match n {
+  Await(_) | ForOf(Flag(), ...) | AwaitUsingDecl(...) => true
+  _ if sc.scope-kind(n.kind) == "function" => false
+}
+
 # The program lowered, and the helpers it uses in front of it; under --minify they get short names
 # like everything else.
 fn lowered-program(program: Node, minify: Bool) -> Node = match minify {
+  # esbuild wraps a module's own statements in the `try`; the bundle's top level holds every module's.
+  _ if any s in program.body.kids: using-decl?(s) => fail-build("a top-level using declaration is not implemented for this target")
+  # As esbuild has it: top-level `await` came in ES2022, and nothing lowers it.
+  _ if before?(2022) and (any s in program.body.kids: top-level-await?(s)) =>
+    fail-build("Top-level await is not available in the configured target environment (\"es" ++ int-text(target) ++ "\")")
   false => plain
   true => shortened(plain, {helper-name-of(d): fresh-name("$") for d in defs})
 } where stmts = lowered-list(program.body.kids),

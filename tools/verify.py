@@ -278,6 +278,29 @@ lowered_check("apps/react.js", 2017, ["--platform=node"], "react")
 for app in ["rx", "zod4", "immer", "main"]:
     lowered_check(f"apps/ts/{app}.ts", 2018, [], f"{app}.ts")
 
+print("== using declarations against esbuild")
+# Disposal order, errors in bodies and in disposers, `await using`, loops, static blocks, TypeScript, and
+# a CommonJS module's own top level; as written, and lowered for every year (none has `using`).
+USING = "apps/using/main.js"
+for flags in [[], ["--minify"]]:
+    a, b = f"{SCRATCH}/using.o.mjs", f"{SCRATCH}/using.e.mjs"
+    code, text = sh([ESB, USING, "--format=esm", f"--outfile={a}"] + flags)
+    sh([E, USING, "--bundle", "--format=esm", "--log-level=error", f"--outfile={b}"] + flags)
+    ra, rb = sh(["node", a], 30), sh(["node", b], 30)
+    check(code == 0 and ra[0] == 0 and ra[1].count("dispose") > 10 and ra[1] == rb[1],
+          f"using {' '.join(flags)}: same output as esbuild's ({ra[1].count(chr(10))} lines)")
+for year, flags in [(2022, []), (2017, []), (2015, []), (2015, ["--minify"])]:
+    lowered_check(USING, year, flags, "using")
+# A module's own top-level `using` stays at esnext, as esbuild keeps it; lowering it needs the
+# module's statements apart from the bundle's, which the lowered program no longer has.
+a, b = f"{SCRATCH}/using-top.o.mjs", f"{SCRATCH}/using-top.e.mjs"
+code, text = sh([ESB, "apps/using/top.js", "--format=esm", f"--outfile={a}"])
+sh([E, "apps/using/top.js", "--bundle", "--format=esm", "--log-level=error", f"--outfile={b}"])
+ra, rb = sh(["node", a], 30), sh(["node", b], 30)
+check(code == 0 and ra[0] == 0 and "dispose top" in ra[1] and ra[1] == rb[1], "a module's top-level using: same output as esbuild's")
+code, text = sh([ESB, "apps/using/top.js", "--format=esm", "--target=es2022", f"--outfile={a}"])
+check(code != 0 and "top-level using declaration is not implemented" in text, "a module's top-level using for a target: a clear error")
+
 print("== stylesheets against esbuild")
 def css_normal(path):
     text = re.sub(r"-[A-Z0-9]{8}\.", "-HASH.", open(path).read())

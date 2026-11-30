@@ -1533,7 +1533,8 @@ imports, `import x = …`, `export =`, `./x.js` meaning `./x.ts`, and `tsconfig.
 footer, tree shaking off, iife/esm/cjs and spec-defined output formats, `--target=es2015` and later (`??`, `?.`, logical
 assignment, `**`, numeric separators, optional catch binding, object spread and rest, async
 functions, async generators and `for await`, class fields, private members and static blocks, each
-checked by acorn at that version), `--drop:console`, `--drop:debugger`, `--pure:`, `--packages=external`, `--charset`,
+checked by acorn at that version; `using` and `await using` declarations, which no year has, lowered
+for every target with esbuild's `__using` and `__callDispose`), `--drop:console`, `--drop:debugger`, `--pure:`, `--packages=external`, `--charset`,
 `--main-fields`, `--conditions`, `--resolve-extensions`, `--public-path`, several entries with `--outdir`, code splitting with
 shared chunks and `import()` (`--splitting`, `--entry-names`, `--chunk-names`, `--outbase`), global
 names, `--external` (a package's subpaths with it, and `*` patterns; in ES module output each import
@@ -1561,7 +1562,9 @@ Being explicit, because "everything esbuild does" is a lot:
   class, and decorators on members with computed names.
 - **Hard errors when lowering:** `super` inside an async function, object rest nested inside another
   pattern or in an assignment, a computed key in an object rest, and calling a parenthesized optional
-  chain, all below the version that has them; browser names in `--target`.
+  chain, all below the version that has them; a module's own top-level `using` (esbuild wraps that
+  module's statements in a `try`; the lowered program is the bundle's top level, every module's
+  together); top-level `await` below ES2022, as esbuild refuses it; browser names in `--target`.
 - **Simplifications:** CSS minification is whitespace and number spelling only, so minified
   stylesheets are a few percent larger than esbuild's. Content hashes in file names differ from
   esbuild's. Data URLs are spelled out or base64, without esbuild's percent escaping. Source maps have no
@@ -1575,7 +1578,10 @@ scope hoisting does not preserve imported names read only through direct `eval` 
 spelling). Code that is not strict, put in an ES module output, becomes strict: a
 duplicate parameter name or an assignment to an undeclared name then fails where the original did
 not. ES modules put in IIFE or CommonJS output are no longer strict (`this` in a plain call is the
-global object). These are correctness bugs, not completed production guarantees.
+global object). A module's own top-level `using`, kept at esnext, is disposed when the bundle's top
+level ends rather than the module's. A `using` or `await using` heading a plain `for (…; …; …)` loop is
+left as written when lowering, as esbuild leaves it (esbuild also refuses `await using` there, which
+the language allows and we accept). These are correctness bugs, not completed production guarantees.
 
 What the language forbids and a bundle would let through is an error, as esbuild reports it: an
 assignment to a `const`, a class's own name inside it, an import or a namespace import's property

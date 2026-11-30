@@ -29,6 +29,9 @@ inh strict: Bool = false
 inh in-function: Bool = false
 inh in-generator: Bool = false
 inh in-async: Bool = false
+# Inside a class's static block, where `await` is reserved: in an arrow's parameters, but not in a
+# function's body, an arrow's included.
+inh in-static-block: Bool = false
 inh in-loop: Bool = false
 inh in-switch: Bool = false
 inh allow-new-target: Bool = false
@@ -122,7 +125,7 @@ fn name-problem(n: Node) -> Problem? =
   ?? rule(name != n.text and name in reserved-words, "a keyword cannot contain an escape", n)
   ?? rule(strict and name in strict-reserved, "this name is reserved in strict mode", n)
   ?? rule(in-generator and name == "yield", "yield is reserved in a generator", n)
-  ?? rule((in-async or module) and name == "await", "await is reserved here", n)
+  ?? rule((in-async or module or in-static-block) and name == "await", "await is reserved here", n)
   where name = unescaped(n.text)
 
 fn binding-problem(n: Node) -> Problem? =
@@ -149,7 +152,7 @@ everywhere fn var-names(n: Node) -> [Text] = match n {
 
 # Names a statement declares lexically, but for plain functions in a block.
 fn lexical-names(s: Node, function-top: Bool) -> [Text] = match s {
-  LetDecl(...) | ConstDecl(...) | Import(...) => bound-names(s)
+  LetDecl(...) | ConstDecl(...) | UsingDecl(...) | AwaitUsingDecl(...) | Import(...) => bound-names(s)
   ClassDecl(name, ...) => [unescaped(name.text)]
   GenDecl(name, ...) | AsyncFuncDecl(name, ...) | AsyncGenDecl(name, ...) => [unescaped(name.text) for x in [name] if not function-top]
   ExportFunction(d) => lexical-names(d, function-top)
@@ -331,7 +334,7 @@ fn property-problem(props: [Node], i: Int) -> Problem? = match props[i] {
 # ---------------------------------------------------------------- statements
 
 fn substatement-problem(s: Node, allow-function: Bool) -> Problem? = match s {
-  LetDecl(...) | ConstDecl(...) => rule(true, "a lexical declaration needs a block here", s)
+  LetDecl(...) | ConstDecl(...) | UsingDecl(...) | AwaitUsingDecl(...) => rule(true, "a lexical declaration needs a block here", s)
   ClassDecl(...) => rule(true, "a class declaration needs a block here", s)
   GenDecl(...) => rule(true, "a generator declaration needs a block here", s)
   AsyncFuncDecl(...) => rule(true, "an async function declaration needs a block here", s)
@@ -357,6 +360,18 @@ fn declarator-problem(d: Node, need-init: Bool, lexical: Bool) -> Problem? = mat
   _ => panic "a declaration list holds declarators"
 }
 
+# A `using` declaration binds names, each with an initial value (in a `for…of` head, the loop gives it).
+fn using-list-problem(list: Node, need-init: Bool) -> Problem? =
+  first d in list.kids: using-target-problem(d.target) ?? declarator-problem(d, need-init, true)
+
+fn using-target-problem(t: Node) -> Problem? = rule(not (t is BindName(_)), "a using declaration binds names, not patterns", t)
+
+fn case-stmts(cases: [Node]) -> [Node] = [s for Case(_, List(ss...)) | Default(List(ss...)) in cases for s in ss]
+
+# As esbuild has it: a case's statements share one scope that has no end of its own to dispose at.
+fn case-using-problem(stmts: [Node]) -> Problem? =
+  first s in stmts if s is UsingDecl(...) | AwaitUsingDecl(...): rule(true, "a using declaration cannot be a case's own statement", s)
+
 fn loop-head-problem(head: Node, body: Node) -> Problem? =
   rule(duplicates?(names), "a name is bound twice in one pattern", head)
   ?? (first n in names if n in vars or n == "let":
@@ -367,11 +382,14 @@ fn loop-head-problem(head: Node, body: Node) -> Problem? =
   where names = bound-names(head),
         vars = var-names(body)
 
-fn for-head?(left: Node) -> Bool = left is VarLeft(...) | VarLeftInit(...) | LetLeft(...) | ConstLeft(...)
+fn for-head?(left: Node) -> Bool =
+  left is VarLeft(...) | VarLeftInit(...) | LetLeft(...) | ConstLeft(...) | UsingLeft(...) | AwaitUsingLeft(...)
 
 fn for-left-problem(left: Node, body: Node, is-in: Bool) -> Problem? = match left {
   VarLeftInit(target, _) => rule(strict or not is-in or not (target is BindName(_)), "this for-in head cannot have an initial value", left)
   LetLeft(...) | ConstLeft(...) => loop-head-problem(left, body)
+  UsingLeft(t) | AwaitUsingLeft(t) =>
+    rule(is-in, "a using declaration cannot head a for-in loop", left) ?? using-target-problem(t) ?? loop-head-problem(left, body)
   _ => none
 }
 
@@ -379,6 +397,7 @@ fn for-init-problem(init: Node, body: Node) -> Problem? = match init {
   VarInit(list) => decl-list-problem(list, false, false)
   LetInit(list) => decl-list-problem(list, false, true) ?? loop-head-problem(init, body)
   ConstInit(list) => decl-list-problem(list, true, true) ?? loop-head-problem(init, body)
+  UsingInit(list) | AwaitUsingInit(list) => using-list-problem(list, true) ?? loop-head-problem(init, body)
   _ => none
 }
 
@@ -635,6 +654,7 @@ on Field(key, value) | StaticField(key, value) as n {
   value.in-generator = false
 }
 on StaticBlock(...) {
+  kids.in-static-block = true
   kids.in-function = false
   kids.in-async = false
   kids.in-generator = false
@@ -685,6 +705,9 @@ on FuncDecl(name, params, body) | GenDecl(name, params, body) | AsyncFuncDecl(na
     true => in-async
     false => f.async
   }
+  name.in-static-block = (f.method or not expression-fn?(n)) and in-static-block
+  params.in-static-block = false
+  body.in-static-block = false
   params.strict = now
   params.in-function = true
   params.in-loop = false
@@ -732,6 +755,7 @@ on Arrow(params, body) | AsyncArrow(params, body) as n {
   body.top-level = false
   body.in-generator = false
   body.in-async = in-async or f.async
+  body.in-static-block = false
 } where f = fn-kind(n),
         now = strict or has-use-strict?(body-stmts(body))
 
@@ -809,7 +833,8 @@ on ForOf(wait, left, _, body) as n {
 }
 on Switch(_, List(cases...) as list) as n {
   problem += rule((count c in cases: c is Default(_)) > 1, "a switch has one default", n)
-             ?? declarations-problem([s for Case(_, List(ss...)) | Default(List(ss...)) in cases for s in ss], false, [], n, strict)
+             ?? declarations-problem(case-stmts(cases), false, [], n, strict)
+             ?? case-using-problem(case-stmts(cases))
   list.in-switch = true
   list.top-level = false
 }
@@ -838,6 +863,11 @@ on VarDecl(list) { problem += decl-list-problem(list, false, false) }
 on ExportVar(list) as n { problem += module-item-problem(n) ?? decl-list-problem(list, false, false) }
 on LetDecl(list) { problem += decl-list-problem(list, false, true) }
 on ConstDecl(list) { problem += decl-list-problem(list, true, true) }
+# A script's top level has no end to dispose at; a CommonJS module's, a function's body, has.
+on UsingDecl(list) | AwaitUsingDecl(list) as n {
+  problem += rule(top-level and not module and not allow-top-return and not in-namespace, "a using declaration cannot be at a script's top level", n)
+             ?? using-list-problem(list, true)
+}
 on Catch(head, body) {
   problem += catch-problem(head, body)
   kids.top-level = false
