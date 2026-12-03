@@ -37,6 +37,58 @@ python3 tools/bench.py --runs=7 --apps=zod,three,datefns,rx,manyzod,large --out=
 `tools/bench.py --from=results.json,results-ours.json NAME=KIND:PATH…` renders these tables again: a
 later file's tools replace an earlier one's.
 
+## Turbopack in Next.js 16.5.0 (2026-12-02)
+
+Everything below this section was measured against Turbopack at next.js 4ebb2b7a5b
+(16.5.0-canary.31, 2026-10-29). This section is the release, v16.5.0 (62f94d4a9a), against ours at
+c7f204e (hl 534d197, Coil 32c95335, `-O3`), with esbuild beside them, on the same machine: median of 7, all in
+one session. Load average 3–8. Full table: `results-turbopack-16.5.md`; every sample:
+`results-turbopack-16.5.json`.
+
+Our time as a multiple of Turbopack's: below 1× ours is faster. Each side is the faster of its own
+ways to run: ours, or ours-serial (†); Turbopack's `build` and `dev`, or its new `build --watch` (‡).
+
+| | zod | three | datefns | rx | manyzod | large |
+|---|---|---|---|---|---|---|
+| one-shot | 0.39× | 0.66× | 0.69× | 0.64× | 0.23× | 0.16× |
+| one-shot --minify | 0.42× | 0.65× | 0.84× | 0.58× | 0.19× | 0.22× |
+| cache: cold | 0.50× | 0.67× | 0.94× | 0.86× | 0.47× | 0.53× |
+| cache: warm, unchanged | 0.77× | 0.76× | 0.79×† | 0.72× | 0.63×† | 1.1× |
+| cache: warm, one edit | 0.43× | 0.68× | 0.81× | 0.65× | 0.26×† | 0.21×† |
+| watch: first build | 0.41× | 0.67×† | 0.84× | 0.82×‡ | 0.48× | 1.1× |
+| watch: first build, warm cache | 0.92×‡ | 0.98×‡ | 0.86×†‡ | 0.94×‡ | 0.69×‡ | 1.3×‡ |
+| watch: rebuild, edit → output | 0.20×† | 0.52×‡ | 0.32×† | 0.19×† | 0.71×† | 1.2×† |
+
+- **Ours is faster in 44 of 48 cells.** The four it loses are all the large app (10,000 modules):
+  warm and unchanged (97 ms to 92), a watcher's first build (1.49 s to 1.38), that build from a warm
+  cache (89 ms to 71), and a rebuild (90 ms to 74). The large app run again with the tools in the
+  reverse order loses the same four (98 to 87, 1.44 s to 1.38, 90 to 71, 80 to 73;
+  `results-turbopack-16.5-large-repeat.json`).
+- **Turbopack got faster.** Against canary.31 its one-shot builds take 0.63–0.81× the time, minified
+  0.33–0.78×, a warm cache after an edit 0.57–0.86×, and the large app's rebuild 0.69× (107 ms to 74),
+  which is what turned that cell from ours to theirs. Ours has not changed beyond noise, except
+  minified datefns and rx (1.2×), not looked into.
+- **No one Turbopack watcher wins both large watch cells.** `build --watch` starts from a warm cache
+  in 71 ms but takes 1.70 s to rebuild; `dev` rebuilds in 74 ms but takes 192 ms to start from a warm
+  cache. Ours does both in 90.
+- **Our default plan is the serial one**, which also loses to Turbopack on other cells: a cold cache
+  on datefns and rx, a watcher's first build on datefns, rx and manyzod, and by 1–3 ms a watcher's
+  first build from a warm cache on zod and three.
+
+**The CLI.** v16.5.0 saves its persistent cache when `build` and `dev` stop, so most of the old patch
+is no longer needed. `build --persistent-caching` still runs with dependency tracking off, where
+`next build` turns it on (`dependencyTracking: persistentCaching`): as released, a warm cache after an
+edit gave the old bundle in every one of 6 runs (zod and three). `benchmarks/bundlers/turbopack-cli-cache-16.5.0.patch`
+is that one line, committed before building, as a dirty tree turns the cache off.
+
+Reproduce, with the patched CLI at `$T`:
+
+```sh
+python3 tools/bench.py --runs=7 --apps=zod,three,datefns,rx,manyzod,large --out=results.md \
+  ours=esb:out/bin-o3/esb:--pipeline=full ours-serial=esb:out/bin-o3/esb \
+  esbuild=esbuild:tests/node_modules/esbuild turbopack=turbopack:$T turbopack-watch=turbopack:$T:build-watch
+```
+
 ## The apps
 
 | app | what | the edit |
@@ -150,7 +202,7 @@ behind every cell are in `results.md`.
 | watch: rebuild, own time | 301 | 0.27× | **0.24×** | – | 0.80× | 0.56× | 2.0× | 7.3× | 0.62× |
 | watch: rebuild, edit → output | 301 (1.4×) | 0.30× | **0.28×** | 0.36× | 0.82× | 0.57× | 2.0× | 7.3× | 0.73× |
 
-## Ours against Turbopack
+## Ours against Turbopack (canary.31; for 16.5.0 see the top)
 
 Our time as a multiple of Turbopack's: below 1× ours is faster. Each cell is the faster of ours or ours-serial; † where that is ours-serial. – where Turbopack has no such mode or never shows the edit.
 A rebuild is compared by edit → output: Turbopack dev reports no time of its own that is its
@@ -187,8 +239,10 @@ Notes on the cells:
 
 ## What it says
 
-**One-shot.** Bun is fastest everywhere, then esbuild. Ours takes 1.0–1.5× esbuild's time
-(minified: 1.1–2.1×), with the parallel plan; the serial plan takes 1.4–3.9× as long again. Rolldown
+Turbopack here is canary.31; 16.5.0 is faster, and takes the large app's rebuild and warm start (above).
+
+**One-shot.** Bun is fastest everywhere, then esbuild. Ours takes 1.2–1.6× esbuild's time
+(minified: 1.2–2.2×), with the parallel plan; the serial plan takes 1.4–3.9× as long again. Rolldown
 is close to esbuild. Turbopack's CLI and webpack are the slowest.
 
 **Persistent cache.** Ours is fastest warm and unchanged on every app but the large one (24–38 ms;

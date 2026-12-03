@@ -27,7 +27,9 @@
 #              (--no-minify unless minifying; never source maps). The cache rows are `build
 #              --persistent-caching`. Watch is `dev --eager-compile --log-detail`: the first build is
 #              until every chunk its page names is served; own time is dev's "event" line for the
-#              update; edit → output, until the served chunk has the edit.
+#              update; edit → output, until the served chunk has the edit. With the flag build-watch
+#              (turbopack:PATH:build-watch), only the watch rows, of `build --watch` instead of dev:
+#              until the output on disk has the edit.
 #   vite       PATH is the vite package's directory (Vite 8: Rolldown bundles, Oxc minifies). Its build
 #              API; watch is `build.watch` (tools/bench-vite.mjs). No persistent cache.
 #   rolldown   PATH is the rolldown package's directory, used on its own (tools/bench-rolldown.mjs).
@@ -471,7 +473,66 @@ def tp_dev_edits(tp, root, entry, module, original, count):
     finally:
         w.stop()
 
+def tp_wrote(root, marker, timeout):
+    """Poll dist (every 0.5 ms) until a chunk has `marker` and the runtime's chunk is there: the time
+    it was so, or None at timeout. Chunks are named by what they say, so an edit's is a new file."""
+    dist, read = os.path.join(root, "dist"), set()
+    deadline = time.perf_counter() + timeout
+    has = runtime = False
+    while time.perf_counter() < deadline:
+        try: names = [f for f in os.listdir(dist) if f.endswith(".js")]
+        except OSError: names = []
+        for f in names:
+            try:
+                path = os.path.join(dist, f)
+                st = os.stat(path)
+                key = (f, st.st_ino, st.st_size, st.st_mtime_ns)
+                if key in read or st.st_size == 0: continue
+                with open(path, "rb") as h: text = h.read()
+            except OSError: continue
+            read.add(key)
+            if f.startswith("turbopack-"): runtime = True
+            if marker.encode() in text: has = True
+        if has and runtime: return time.perf_counter()
+        time.sleep(0.0005)
+    return None
+
+def bench_turbopack_build_watch(r, name, tp, root, entry, module, original):
+    """`build --watch` (Next.js 16.5's CLI and later), which writes its output to disk as the other
+    tools' watchers do. It says nothing when a build is done, so each is timed until the output has
+    the module's marker. Its other rows are `build`'s, so only the watch rows are run."""
+    base = [tp, "build", entry, "--target", "browser", "--no-sourcemap", "--no-minify"]
+    cached = ["--persistent-caching", "--cache-dir", TP_CACHE]
+    def first(flags, marker):
+        shutil.rmtree(os.path.join(root, "dist"), ignore_errors=True)
+        w = Lines(base + ["--watch"] + flags, root, measured=True)
+        seen = tp_wrote(root, marker, 300)
+        instr, peak = w.stop(signal.SIGINT if flags else signal.SIGKILL, wait=120)
+        if seen is None: raise RuntimeError("turbopack build --watch never wrote its output:\n" + w.said())
+        return {"wall": seen - w.t0, "instr": instr, "peak": peak}
+    tp_clear(root)
+    marker = edit(root, module, original)
+    r["watch: first build"][name] = [first([], marker) for _ in range(runs)]
+    first(cached, marker)  # the cache up to date with the files
+    r["watch: first build, warm cache"][name] = [first(cached, marker) for _ in range(runs)]
+    shutil.rmtree(os.path.join(root, "dist"), ignore_errors=True)
+    w = Lines(base + ["--watch"], root)
+    try:
+        if tp_wrote(root, marker, 300) is None: raise RuntimeError("turbopack build --watch never wrote its output:\n" + w.said())
+        e2e = r["watch: rebuild, edit → output"][name] = []
+        for i in range(runs):
+            time.sleep(0.5)
+            marker = edit(root, module, original)
+            t0 = time.perf_counter()
+            seen = tp_wrote(root, marker, 60)
+            if seen is None: raise RuntimeError(f"turbopack build --watch never wrote edit {i + 1}:\n" + w.said())
+            e2e.append({"ms": (seen - t0) * 1000})
+    finally:
+        w.stop()
+    return "done"
+
 def bench_turbopack(r, name, tp, extra, root, entry, module, original):
+    if "build-watch" in extra: return bench_turbopack_build_watch(r, name, tp, root, entry, module, original)
     base = [tp, "build", entry, "--target", "browser", "--no-sourcemap"]
     plain = base + ["--no-minify"]
     cached = plain + ["--persistent-caching", "--cache-dir", TP_CACHE]
@@ -502,7 +563,7 @@ def bench_turbopack(r, name, tp, extra, root, entry, module, original):
     # No own time: what Turbopack dev's event says an update took leaves out the work it does for a
     # chunk when the chunk is asked for, after the event (three: 7.6 ms said, 149 ms until the edit
     # is served). Its rebuild is the edit → output measurement, taken as every tool's is.
-    r["watch: rebuild, edit → output"][name] = tp_dev_edits(tp, root, entry, module, original, runs)
+    e2e = r["watch: rebuild, edit → output"][name] = tp_dev_edits(tp, root, entry, module, original, runs)
     missing = sum(1 for s in warm_edit if s.get("missing"))
     notes = []
     if missing: notes.append(f"{missing} of {runs} warm-cache builds left the edit out")
@@ -737,24 +798,26 @@ else:
 # Ours against Turbopack: every app in one table, ours as a multiple of Turbopack's time, our
 # faster plan in each cell (marked when it is not the first esb tool named).
 ours_tools = [n for n, k, _, _ in tools if k == "esb"]
-tp_tool = next((n for n, k, _, _ in tools if k == "turbopack"), None)
+tp_tools = [n for n, k, _, _ in tools if k == "turbopack"]
+tp_tool = tp_tools[0] if tp_tools else None
 if tp_tool and ours_tools:
     plans = " or ".join(ours_tools)
     summary += [f"## Ours against {tp_tool}", "",
                 f"Our time as a multiple of {tp_tool}'s: below 1× ours is faster. Each cell is the faster of {plans}"
-                + (f"; † where that is {', '.join(ours_tools[1:])}" if len(ours_tools) > 1 else "") + ". "
+                + (f"; † where that is {', '.join(ours_tools[1:])}" if len(ours_tools) > 1 else "")
+                + (f", against the faster of {' or '.join(tp_tools)}; ‡ where that is {', '.join(tp_tools[1:])}" if len(tp_tools) > 1 else "") + ". "
                 f"– where {tp_tool} has no such mode or never shows the edit.", "",
                 "| | " + " | ".join(apps) + " |", "|---" * (len(apps) + 1) + "|"]
     for s in SCENARIOS:
-        if all(not results[app][s].get(tp_tool) for app in apps): continue
+        if all(not results[app][s].get(t) for app in apps for t in tp_tools): continue
         row = []
         for app in apps:
-            tp = headline(results[app][s].get(tp_tool, []))
+            tp, tp_by = min(((v, t) for t in tp_tools if (v := headline(results[app][s].get(t, []))) is not None), default=(None, None))
             got = [(headline(results[app][s].get(n, [])), n) for n in ours_tools]
             got = [(v, n) for v, n in got if v is not None]
             if tp is None or not got: row.append("–"); continue
             v, n = min(got)
-            row.append(times(v / tp) + ("†" if n != ours_tools[0] else ""))
+            row.append(times(v / tp) + ("†" if n != ours_tools[0] else "") + ("‡" if tp_by != tp_tool else ""))
         summary.append(f"| {s} | " + " | ".join(row) + " |")
     summary.append("")
 lines[4 + len(tools):4 + len(tools)] = summary

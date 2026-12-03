@@ -102,6 +102,10 @@ stopped by SIGINT exited through the CLI's exit handler without saving (now regi
 `ExitHandler::on_exit`, as Next.js saves on exit). Built as `out/bin/turbopack-cli-4ebb2b7-cache`
 from a branch with the patch committed.
 
+`turbopack-cli-cache-16.5.0.patch` is the same for Next.js v16.5.0, whose CLI now writes the cache when
+`build` and `dev` stop: all that is left is dependency tracking in `build --persistent-caching`. It has
+no `--define` (`tools/bench.py` needs none; `compare-bundlers.py`'s applications do).
+
 ## Baseline results (before optimization)
 
 See the tables below and the complete JSON for all six of our combinations
